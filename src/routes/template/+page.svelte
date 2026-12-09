@@ -1,0 +1,244 @@
+<script lang="ts">
+	import Icon from '@iconify/svelte';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import * as Card from '#lib/components/ui/card/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import * as Select from '#lib/components/ui/select/index.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { Textarea } from '#lib/components/ui/textarea/index.js';
+	import {
+		DUMMY_MESSAGE_TEMPLATES,
+		type MessageTemplateItem,
+		type TemplateCategory
+	} from '#lib/data/templates.js';
+
+	let templates = $state<MessageTemplateItem[]>(structuredClone(DUMMY_MESSAGE_TEMPLATES));
+	let activeTab = $state<'semua' | 'Umum' | 'Pengiriman' | 'Pembayaran'>('semua');
+	let copiedId = $state<string | null>(null);
+
+	let dialogOpen = $state(false);
+	let editingId = $state<string | null>(null);
+	let formShortcut = $state('');
+	let formTitle = $state('');
+	let formCategory = $state<TemplateCategory>('Umum');
+	let formBody = $state('');
+
+	const categoryOptions: { value: TemplateCategory; label: string }[] = [
+		{ value: 'Umum', label: 'Umum' },
+		{ value: 'Pengiriman', label: 'Pengiriman' },
+		{ value: 'Pembayaran', label: 'Pembayaran' }
+	];
+
+	let generalCount = $derived(templates.filter((t) => t.category === 'Umum').length);
+	let shippingCount = $derived(templates.filter((t) => t.category === 'Pengiriman').length);
+	let paymentCount = $derived(templates.filter((t) => t.category === 'Pembayaran').length);
+
+	let filteredTemplates = $derived(
+		activeTab === 'semua'
+			? templates
+			: templates.filter((item) => item.category === activeTab)
+	);
+
+	function openCreateDialog() {
+		editingId = null;
+		formShortcut = '/';
+		formTitle = '';
+		formCategory = 'Umum';
+		formBody = '';
+		dialogOpen = true;
+	}
+
+	function openEditDialog(item: MessageTemplateItem) {
+		editingId = item.id;
+		formShortcut = item.shortcut;
+		formTitle = item.title;
+		formCategory = item.category;
+		formBody = item.body;
+		dialogOpen = true;
+	}
+
+	function handleSaveTemplate(event: SubmitEvent) {
+		event.preventDefault();
+		if (!formTitle.trim() || !formBody.trim()) return;
+
+		const normalizedShortcut = formShortcut.trim().startsWith('/')
+			? formShortcut.trim()
+			: `/${formShortcut.trim() || 'template'}`;
+
+		if (editingId) {
+			const target = templates.find((t) => t.id === editingId);
+			if (target) {
+				target.shortcut = normalizedShortcut;
+				target.title = formTitle.trim();
+				target.category = formCategory;
+				target.body = formBody.trim();
+			}
+		} else {
+			templates = [
+				{
+					id: `tpl-${Date.now()}`,
+					shortcut: normalizedShortcut,
+					title: formTitle.trim(),
+					category: formCategory,
+					body: formBody.trim(),
+					usageCount: 0,
+					tone: formCategory === 'Pembayaran' ? 'brand' : 'success'
+				},
+				...templates
+			];
+		}
+
+		dialogOpen = false;
+	}
+
+	async function handleCopy(item: MessageTemplateItem) {
+		try {
+			await navigator.clipboard.writeText(item.body);
+		} catch {
+			// Fallback silent if clipboard API is unavailable
+		}
+		copiedId = item.id;
+		setTimeout(() => {
+			if (copiedId === item.id) copiedId = null;
+		}, 1800);
+	}
+</script>
+
+<div class="flex flex-col gap-gutter-lg">
+	<!-- Page Header + Filter Tabs & Action Bar -->
+	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
+		<div class="flex flex-wrap items-center gap-gutter-lg">
+			<h1 class="type-headline-md text-foreground">Template Pesan</h1>
+
+			<Tabs.Root bind:value={activeTab}>
+				<Tabs.List aria-label="Kategori template">
+					<Tabs.Trigger value="semua">
+						<span>Semua</span>
+						<Badge variant={activeTab === 'semua' ? 'brand' : 'outline'} class="px-1.5 tabular-nums">
+							{templates.length}
+						</Badge>
+					</Tabs.Trigger>
+					<Tabs.Trigger value="Umum">
+						<span>Umum</span>
+						<Badge variant={activeTab === 'Umum' ? 'brand' : 'outline'} class="px-1.5 tabular-nums">
+							{generalCount}
+						</Badge>
+					</Tabs.Trigger>
+					<Tabs.Trigger value="Pengiriman">
+						<span>Pengiriman</span>
+						<Badge variant={activeTab === 'Pengiriman' ? 'brand' : 'outline'} class="px-1.5 tabular-nums">
+							{shippingCount}
+						</Badge>
+					</Tabs.Trigger>
+					<Tabs.Trigger value="Pembayaran">
+						<span>Pembayaran</span>
+						<Badge variant={activeTab === 'Pembayaran' ? 'brand' : 'outline'} class="px-1.5 tabular-nums">
+							{paymentCount}
+						</Badge>
+					</Tabs.Trigger>
+				</Tabs.List>
+			</Tabs.Root>
+		</div>
+
+		<Button onclick={openCreateDialog} class="type-label-lg">
+			<Icon icon="material-symbols:add-circle-outline" data-icon="inline-start" aria-hidden="true" />
+			Buat Template
+		</Button>
+	</div>
+
+	<!-- 3-Column Template Cards Grid -->
+	<div class="grid grid-cols-1 items-stretch gap-gutter-lg md:grid-cols-2 lg:grid-cols-3">
+		{#each filteredTemplates as item (item.id)}
+			<Card.Root class="h-full justify-between gap-gutter-lg p-gutter-xl">
+				<div class="flex flex-col gap-gutter-md">
+					<div class="flex items-center justify-between gap-2">
+						<span class="type-mono-sm rounded-full bg-secondary px-2.5 py-1 text-foreground">
+							{item.shortcut}
+						</span>
+						<Badge variant={item.tone} class="px-2.5 py-1 tabular-nums">
+							{item.usageCount}x dipakai
+						</Badge>
+					</div>
+
+					<div class="flex flex-col gap-1">
+						<h2 class="type-title-md text-foreground">{item.title}</h2>
+						<p class="type-body-sm text-pretty text-muted-foreground">{item.body}</p>
+					</div>
+				</div>
+
+				<div class="grid grid-cols-2 gap-gutter-sm pt-gutter-sm">
+					<Button variant="secondary" size="sm" onclick={() => handleCopy(item)}>
+						<Icon
+							icon={copiedId === item.id
+								? 'material-symbols:check'
+								: 'material-symbols:content-copy-outline'}
+							data-icon="inline-start"
+							aria-hidden="true"
+						/>
+						{copiedId === item.id ? 'Tersalin' : 'Salin'}
+					</Button>
+					<Button size="sm" onclick={() => openEditDialog(item)}>
+						<Icon icon="material-symbols:edit-outline" data-icon="inline-start" aria-hidden="true" />
+						Ubah
+					</Button>
+				</div>
+			</Card.Root>
+		{/each}
+	</div>
+</div>
+
+<!-- Create / Edit Template Dialog -->
+<Dialog.Root bind:open={dialogOpen}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title class="type-title-lg">
+				{editingId ? 'Ubah Template Pesan' : 'Buat Template Pesan Baru'}
+			</Dialog.Title>
+			<Dialog.Description class="type-body-sm text-muted-foreground">
+				Gunakan placeholder seperti <code>{'{nama}'}</code> atau <code>{'{no_order}'}</code> untuk balasan cepat.
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<form onsubmit={handleSaveTemplate} class="flex flex-col gap-gutter-md">
+			<div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
+				<div class="flex flex-col gap-1.5">
+					<Label for="tpl-shortcut" class="type-label-md">Shortcut</Label>
+					<Input id="tpl-shortcut" bind:value={formShortcut} placeholder="/salam" required />
+				</div>
+				<div class="flex flex-col gap-1.5">
+					<Label class="type-label-md">Kategori</Label>
+					<Select.Root type="single" items={categoryOptions} bind:value={formCategory}>
+						<Select.Trigger>
+							<span>{formCategory}</span>
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Group>
+								{#each categoryOptions as opt (opt.value)}
+									<Select.Item value={opt.value} label={opt.label} />
+								{/each}
+							</Select.Group>
+						</Select.Content>
+					</Select.Root>
+				</div>
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<Label for="tpl-title" class="type-label-md">Judul Template</Label>
+				<Input id="tpl-title" bind:value={formTitle} placeholder="Contoh: Salam Pembuka Pelanggan" required />
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<Label for="tpl-body" class="type-label-md">Isi Pesan</Label>
+				<Textarea id="tpl-body" bind:value={formBody} placeholder="Tulis isi pesan template..." required />
+			</div>
+
+			<Dialog.Footer class="pt-2">
+				<Button variant="secondary" onclick={() => (dialogOpen = false)}>Batal</Button>
+				<Button type="submit">Simpan Template</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>

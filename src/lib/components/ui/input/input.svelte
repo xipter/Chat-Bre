@@ -1,0 +1,48 @@
+<script lang="ts">
+	import { cn, type WithElementRef } from "#lib/utils.js";
+	import type { HTMLInputAttributes, HTMLInputTypeAttribute } from "svelte/elements";
+
+	type InputType = Exclude<HTMLInputTypeAttribute, "file">;
+
+	type Props = WithElementRef<
+		Omit<HTMLInputAttributes, "type"> &
+			({ type: "file"; files?: FileList | null } | { type?: InputType; files?: undefined })
+	>;
+
+	let {
+		ref = $bindable(null),
+		value = $bindable(),
+		type,
+		files = $bindable(),
+		class: className,
+		"data-slot": dataSlot = "input",
+		...restProps
+	}: Props = $props();
+</script>
+
+{#if type === "file"}
+	<input
+		bind:this={ref}
+		data-slot={dataSlot}
+		class={cn(
+			"bg-muted border-border focus-visible:border-primary focus-visible:ring-primary aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-10.5 rounded-md border px-3.5 py-2 type-body-md text-foreground transition-colors duration-state-change file:h-7 file:text-sm file:font-medium focus-visible:ring-1 aria-invalid:ring-[3px] w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 read-only:bg-secondary read-only:text-muted-foreground",
+			className
+		)}
+		type="file"
+		bind:files
+		bind:value
+		{...restProps}
+	/>
+{:else}
+	<input
+		bind:this={ref}
+		data-slot={dataSlot}
+		class={cn(
+			"bg-muted border-border focus-visible:border-primary focus-visible:ring-primary aria-invalid:ring-destructive/20 aria-invalid:border-destructive h-10.5 rounded-md border px-3.5 py-2 type-body-md text-foreground transition-colors duration-state-change file:h-7 file:text-sm file:font-medium focus-visible:ring-1 aria-invalid:ring-[3px] w-full min-w-0 outline-none file:inline-flex file:border-0 file:bg-transparent file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 read-only:bg-secondary read-only:text-muted-foreground",
+			className
+		)}
+		{type}
+		bind:value
+		{...restProps}
+	/>
+{/if}

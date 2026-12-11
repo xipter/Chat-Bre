@@ -5,7 +5,7 @@
 		base: "rounded-full p-1 gap-gutter-xs group-data-vertical/tabs:rounded-lg data-[variant=line]:rounded-none group/tabs-list inline-flex w-fit items-center justify-center text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
 		variants: {
 			variant: {
-				default: "border border-border bg-tab-track",
+				default: "border border-border/70 bg-tab-track",
 				line: "gap-1 bg-transparent",
 			},
 		},

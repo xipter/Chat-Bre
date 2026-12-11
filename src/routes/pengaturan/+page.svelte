@@ -593,8 +593,8 @@
 							class={cn(
 								'flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-left transition-colors duration-state-change',
 								isSelected
-									? 'border-primary bg-card'
-									: 'border-border bg-muted hover:bg-card'
+									? 'border-transparent bg-conversation-active'
+									: 'border-border/60 bg-muted hover:bg-card'
 							)}
 						>
 							<span

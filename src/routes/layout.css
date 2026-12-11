@@ -12,40 +12,40 @@
    ========================================================================== */
 
 :root {
-	/* Core shadcn-svelte semantic roles (Light Mode) */
+	/* Core shadcn-svelte semantic roles (Light Mode — Warm Soft Neutral) */
 	--background: #ecede6;
-	--foreground: #1a1b1a;
+	--foreground: #1f201d;
 	--card: #ffffff;
-	--card-foreground: #1a1b1a;
+	--card-foreground: #1f201d;
 	--popover: #ffffff;
-	--popover-foreground: #1a1b1a;
-	--primary: #1e1f21;
+	--popover-foreground: #1f201d;
+	--primary: #5654c4;
 	--primary-foreground: #ffffff;
-	--primary-hover: #2f3033;
-	--primary-container: #2f3033;
-	--primary-container-foreground: #e4e5e7;
+	--primary-hover: #4846b0;
+	--primary-container: #ecebfc;
+	--primary-container-foreground: #2b287c;
 	--secondary: #ecede6;
-	--secondary-foreground: #1a1b1a;
-	--secondary-solid: #5c5d60;
-	--secondary-solid-foreground: #ffffff;
+	--secondary-foreground: #1f201d;
+	--secondary-solid: #5c5d59;
+	--secondary-solid-foreground: #fafaf7;
 	--secondary-container: #e8e9e3;
-	--secondary-container-foreground: #3a3b3d;
+	--secondary-container-foreground: #3a3b38;
 	--muted: #f7f8f3;
-	--muted-foreground: #5a5b57;
-	--accent: #e4e5dd;
-	--accent-foreground: #1a1b1a;
+	--muted-foreground: #5f605b;
+	--accent: #e5e6de;
+	--accent-foreground: #1f201d;
 	--destructive: #ba1a1a;
 	--destructive-foreground: #ffffff;
-	--destructive-container: #fee2e2;
+	--destructive-container: #fee4e2;
 	--destructive-container-foreground: #7f1d1d;
-	--border: #ddded6;
-	--input: #ddded6;
-	--ring: #1e1f21;
-	--outline: #7a7b75;
+	--border: #e1e2da;
+	--input: #dcded5;
+	--ring: #6462cc;
+	--outline: #868780;
 
 	/* Material-style tonal surface ladder (Light Mode) */
 	--surface: #f4f5ef;
-	--surface-foreground: #1a1b1a;
+	--surface-foreground: #1f201d;
 	--surface-dim: #e3e4dc;
 	--surface-bright: #ffffff;
 	--surface-variant: #e6e7df;
@@ -55,28 +55,38 @@
 	--surface-container-high: #e4e5dd;
 	--surface-container-highest: #dadbd2;
 
-	/* Selective Brand Accent & Semantic Status (consistent across Light & Dark) */
-	--brand: #6e6cd8;
-	--brand-foreground: #0a0a0a;
+	/* Selective Brand Accent & Semantic Status (Light Mode) */
+	--brand: #6462cc;
+	--brand-foreground: #fafaf7;
 	--brand-container: #ecebfc;
 	--brand-container-foreground: #3b3994;
 
 	--success: #15803d;
 	--success-foreground: #ffffff;
-	--success-container: #dcfce7;
-	--success-container-foreground: #14532d;
+	--success-container: #e1f6e8;
+	--success-container-foreground: #175931;
 
 	--warning: #b45309;
 	--warning-foreground: #ffffff;
-	--warning-container: #fef3c7;
-	--warning-container-foreground: #78350f;
+	--warning-container: #fbf0d2;
+	--warning-container-foreground: #7c3e12;
+
+	/* Chat Bubble Tokens — Opsi A (Soft Brand Indigo Tint) */
+	--bubble-outgoing: #ecebfc;
+	--bubble-outgoing-foreground: #222057;
+	--bubble-outgoing-border: #d7d5f7;
+
+	/* Active Conversation Item Tokens (Light Mode — Soft Indigo Fill) */
+	--conversation-active: #e4e2fa;
+	--conversation-active-avatar: #ffffff;
+	--conversation-active-avatar-foreground: #35338f;
 
 	/* Charts */
-	--chart-1: #6e6cd8;
+	--chart-1: #6462cc;
 	--chart-2: #15803d;
 	--chart-3: #b45309;
-	--chart-4: #5c5d60;
-	--chart-5: #1e1f21;
+	--chart-4: #5c5d59;
+	--chart-5: #272825;
 
 	/* Base radius */
 	--radius: 10px;
@@ -87,79 +97,111 @@
 
 	/* Sidebar rail tokens (Light Mode) */
 	--sidebar: #ecede6;
-	--sidebar-foreground: #1a1b1a;
-	--sidebar-primary: #1e1f21;
+	--sidebar-foreground: #1f201d;
+	--sidebar-primary: #5654c4;
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #e4e5dd;
-	--sidebar-accent-foreground: #1a1b1a;
-	--sidebar-border: #ddded6;
-	--sidebar-ring: #1e1f21;
+	--sidebar-active: #d6d3fa;
+	--sidebar-active-foreground: #2b287c;
+	--sidebar-active-border: #ada9ee;
+	--sidebar-accent: #e5e6de;
+	--sidebar-accent-foreground: #1f201d;
+	--sidebar-border: #e1e2da;
+	--sidebar-ring: #6462cc;
 }
 
 .dark {
-	/* Core shadcn-svelte semantic roles (Dark Mode) */
+	/* Core shadcn-svelte semantic roles (Dark Mode — Warm Low-Glare) */
 	--background: #141514;
-	--foreground: #e8e9e4;
+	--foreground: #e4e5df;
 	--card: #1f201e;
-	--card-foreground: #e8e9e4;
+	--card-foreground: #e4e5df;
 	--popover: #1f201e;
-	--popover-foreground: #e8e9e4;
-	--primary: #e4e5e7;
-	--primary-foreground: #1a1b1a;
-	--primary-hover: #d2d3d6;
-	--primary-container: #2c2d30;
-	--primary-container-foreground: #e4e5e7;
+	--popover-foreground: #e4e5df;
+	--primary: #5d5bc9;
+	--primary-foreground: #ffffff;
+	--primary-hover: #6967d4;
+	--primary-container: #262542;
+	--primary-container-foreground: #c9c8f9;
 	--secondary: #242523;
-	--secondary-foreground: #e8e9e4;
-	--secondary-solid: #b8b9bc;
-	--secondary-solid-foreground: #262729;
-	--secondary-container: #2c2d2b;
-	--secondary-container-foreground: #d2d3ce;
+	--secondary-foreground: #e4e5df;
+	--secondary-solid: #b2b3ac;
+	--secondary-solid-foreground: #232421;
+	--secondary-container: #2c2d2a;
+	--secondary-container-foreground: #d0d1cb;
 	--muted: #1b1c1a;
-	--muted-foreground: #b4b5ae;
-	--accent: #2e2f2c;
-	--accent-foreground: #e8e9e4;
-	--destructive: #ffb4ab;
-	--destructive-foreground: #690005;
-	--destructive-container: #93000a;
-	--destructive-container-foreground: #ffdad6;
-	--border: #383935;
-	--input: #383935;
-	--ring: #e4e5e7;
-	--outline: #8b8c85;
+	--muted-foreground: #a2a39c;
+	--accent: #2c2d2a;
+	--accent-foreground: #e4e5df;
+	--destructive: #f4a49c;
+	--destructive-foreground: #4c0d0e;
+	--destructive-container: #3d1c1e;
+	--destructive-container-foreground: #ffb8b3;
+	--border: #2d2e2b;
+	--input: #323330;
+	--ring: #8b89e6;
+	--outline: #6f706a;
 
 	/* Material-style tonal surface ladder (Dark Mode) */
 	--surface: #181918;
-	--surface-foreground: #e8e9e4;
+	--surface-foreground: #e4e5df;
 	--surface-dim: #121312;
-	--surface-bright: #2a2b29;
-	--surface-variant: #2f302d;
+	--surface-bright: #2c2d2a;
+	--surface-variant: #2d2e2b;
 	--surface-container-lowest: #1f201e;
 	--surface-container-low: #1b1c1a;
 	--surface-container: #242523;
-	--surface-container-high: #2e2f2c;
-	--surface-container-highest: #383936;
+	--surface-container-high: #2c2d2a;
+	--surface-container-highest: #353633;
+
+	/* Selective Brand Accent & Semantic Status (Dark Mode — Tinted Low-Glare) */
+	--brand: #8b89e6;
+	--brand-foreground: #121126;
+	--brand-container: #262542;
+	--brand-container-foreground: #c9c8f9;
+
+	--success: #34b86a;
+	--success-foreground: #0a2415;
+	--success-container: #182d20;
+	--success-container-foreground: #8de4ad;
+
+	--warning: #e59a28;
+	--warning-foreground: #241705;
+	--warning-container: #302413;
+	--warning-container-foreground: #f7cf86;
+
+	/* Chat Bubble Tokens — Opsi A (Dark Mode Soft Brand Indigo Tint) */
+	--bubble-outgoing: #262547;
+	--bubble-outgoing-foreground: #eaeaf9;
+	--bubble-outgoing-border: #3a3868;
+
+	/* Active Conversation Item Tokens (Dark Mode — Soft Indigo Fill) */
+	--conversation-active: #23223d;
+	--conversation-active-avatar: #34325e;
+	--conversation-active-avatar-foreground: #e3e2fc;
 
 	/* Charts (Dark Mode) */
-	--chart-1: #6e6cd8;
-	--chart-2: #22c55e;
-	--chart-3: #f59e0b;
-	--chart-4: #b8b9bc;
-	--chart-5: #e4e5e7;
+	--chart-1: #8b89e6;
+	--chart-2: #34b86a;
+	--chart-3: #e59a28;
+	--chart-4: #b2b3ac;
+	--chart-5: #d6d7d0;
 
 	/* Tabs surface tokens (Dark Mode) */
 	--tab-track: #121312;
-	--tab-active: #383936;
+	--tab-active: #323330;
 
 	/* Sidebar rail tokens (Dark Mode) */
 	--sidebar: #141514;
-	--sidebar-foreground: #e8e9e4;
-	--sidebar-primary: #e4e5e7;
-	--sidebar-primary-foreground: #1a1b1a;
-	--sidebar-accent: #2e2f2c;
-	--sidebar-accent-foreground: #e8e9e4;
-	--sidebar-border: #383935;
-	--sidebar-ring: #e4e5e7;
+	--sidebar-foreground: #e4e5df;
+	--sidebar-primary: #5d5bc9;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-active: #262542;
+	--sidebar-active-foreground: #c9c8f9;
+	--sidebar-active-border: #3a3868;
+	--sidebar-accent: #2c2d2a;
+	--sidebar-accent-foreground: #e4e5df;
+	--sidebar-border: #2b2c29;
+	--sidebar-ring: #8b89e6;
 }
 
 /* Zero-shadow elevation scale (hairline & tonal surfaces only) */
@@ -233,6 +275,14 @@
 	--color-warning-container: var(--warning-container);
 	--color-warning-container-foreground: var(--warning-container-foreground);
 
+	/* Colors — chat bubbles & active conversation */
+	--color-bubble-outgoing: var(--bubble-outgoing);
+	--color-bubble-outgoing-foreground: var(--bubble-outgoing-foreground);
+	--color-bubble-outgoing-border: var(--bubble-outgoing-border);
+	--color-conversation-active: var(--conversation-active);
+	--color-conversation-active-avatar: var(--conversation-active-avatar);
+	--color-conversation-active-avatar-foreground: var(--conversation-active-avatar-foreground);
+
 	/* Colors — charts & sidebar */
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
@@ -243,6 +293,9 @@
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar-primary: var(--sidebar-primary);
 	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-active: var(--sidebar-active);
+	--color-sidebar-active-foreground: var(--sidebar-active-foreground);
+	--color-sidebar-active-border: var(--sidebar-active-border);
 	--color-sidebar-accent: var(--sidebar-accent);
 	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
 	--color-sidebar-border: var(--sidebar-border);
@@ -421,11 +474,11 @@
 	}
 }
 
-/* Tabs active pill styling (guaranteed high contrast in Light & Dark) */
+/* Tabs active pill styling (soft borderless tonal elevation) */
 [data-slot='tabs-list']:not([data-variant='line']) [data-slot='tabs-trigger'][data-state='active'] {
 	background-color: var(--tab-active);
 	color: var(--foreground);
-	border-color: color-mix(in oklab, var(--outline) 45%, transparent);
+	border-color: transparent;
 }
 
 /* Solid 2px focus-visible outline on interactive actions (matches design.html) */

@@ -92,10 +92,10 @@
 									? `${item.label} (${item.unreadCount} belum dibaca)`
 									: item.label}
 								class={cn(
-									'relative flex size-11 items-center justify-center rounded-full transition-colors duration-state-change ease-state-change',
+									'group relative flex size-11 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
 									active
-										? 'bg-sidebar-primary text-sidebar-primary-foreground'
-										: 'border border-sidebar-border bg-surface-container-lowest text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+										? 'border-sidebar-active-border bg-sidebar-active text-sidebar-active-foreground'
+										: 'border-transparent bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
 								)}
 							>
 								<Icon
@@ -108,8 +108,10 @@
 										role="status"
 										aria-hidden="true"
 										class={cn(
-											'absolute top-1.5 right-1.5 inline-block size-2.5 rounded-full bg-brand ring-2',
-											active ? 'ring-sidebar-primary' : 'ring-surface-container-lowest'
+											'absolute top-1.5 right-1.5 inline-block size-2.5 rounded-full bg-brand ring-2 transition-colors duration-state-change',
+											active
+												? 'ring-sidebar-active'
+												: 'ring-sidebar group-hover:ring-sidebar-accent'
 										)}
 									></span>
 								{/if}
@@ -151,7 +153,7 @@
 							class={cn(
 								'inline-flex size-8 items-center justify-center rounded-full transition-colors duration-state-change',
 								isDark
-									? 'bg-sidebar-primary text-sidebar-primary-foreground'
+									? 'bg-surface-container-highest text-foreground'
 									: 'bg-transparent text-muted-foreground'
 							)}
 						>
@@ -167,7 +169,7 @@
 							class={cn(
 								'inline-flex size-8 items-center justify-center rounded-full transition-colors duration-state-change',
 								!isDark
-									? 'bg-surface-container text-foreground'
+									? 'bg-surface-container-highest text-foreground'
 									: 'bg-transparent text-muted-foreground'
 							)}
 						>
@@ -196,10 +198,10 @@
 						aria-current={isSettingsActive ? 'page' : undefined}
 						aria-label={settingsItem.label}
 						class={cn(
-							'flex size-10 items-center justify-center rounded-full transition-colors duration-state-change ease-state-change',
+							'flex size-10 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
 							isSettingsActive
-								? 'bg-sidebar-primary text-sidebar-primary-foreground'
-								: 'border border-sidebar-border bg-surface-container-lowest text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+								? 'border-sidebar-active-border bg-sidebar-active text-sidebar-active-foreground'
+								: 'border-transparent bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
 						)}
 					>
 						<Icon
@@ -223,8 +225,8 @@
 				class={cn(
 					'relative inline-flex size-10 cursor-pointer items-center justify-center rounded-full border bg-surface-container-lowest transition-colors duration-state-change ease-state-change',
 					isProfileActive
-						? 'border-primary ring-2 ring-primary/20'
-						: 'border-sidebar-border hover:border-primary'
+						? 'border-brand/55 ring-2 ring-brand/20'
+						: 'border-sidebar-border hover:border-outline'
 				)}
 			>
 				<Avatar.Root class="size-full">

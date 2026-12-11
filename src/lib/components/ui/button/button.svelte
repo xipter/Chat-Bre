@@ -8,8 +8,8 @@
 		variants: {
 			variant: {
 				default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-				outline: "border-border bg-card text-foreground hover:bg-secondary aria-expanded:bg-secondary",
-				secondary: "border-border bg-secondary text-secondary-foreground hover:bg-accent aria-expanded:bg-accent",
+				outline: "border-border/80 bg-card text-foreground hover:bg-secondary aria-expanded:bg-secondary",
+				secondary: "border-border/60 bg-secondary text-secondary-foreground hover:bg-accent aria-expanded:bg-accent",
 				ghost: "text-muted-foreground hover:bg-secondary hover:text-foreground aria-expanded:bg-secondary",
 				destructive: "bg-destructive-container text-destructive-container-foreground hover:opacity-90",
 				link: "text-primary underline-offset-4 hover:underline",

@@ -142,7 +142,7 @@
 			<!-- Alihkan (Assign Agent Dropdown) -->
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="type-label-md inline-flex h-10 cursor-pointer items-center justify-center gap-gutter-sm rounded-full border border-border bg-secondary px-4 text-secondary-foreground transition-colors duration-state-change ease-state-change hover:bg-accent"
+					class="type-label-md inline-flex h-10 cursor-pointer items-center justify-center gap-gutter-sm rounded-full border border-border/60 bg-secondary px-4 text-secondary-foreground transition-colors duration-state-change ease-state-change hover:bg-accent"
 				>
 					<Icon icon="material-symbols:person-add-outline" class="size-[16px]" aria-hidden="true" />
 					<span>Alihkan</span>
@@ -256,7 +256,9 @@
 				<!-- Outgoing Message (with replying agent avatar) -->
 				<div class="flex max-w-xl items-end gap-2 self-end">
 					<div class="flex flex-col items-end gap-1">
-						<div class="rounded-lg rounded-br-sm bg-primary px-3 py-2.5 text-primary-foreground">
+						<div
+							class="rounded-lg rounded-br-sm border border-bubble-outgoing-border bg-bubble-outgoing px-3 py-2.5 text-bubble-outgoing-foreground"
+						>
 							<p class="type-body-md text-pretty">{message.text}</p>
 						</div>
 

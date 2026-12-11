@@ -21,7 +21,7 @@ Chat-Bre mengusung estetika **Warm Minimalist Omnichannel Workspace** dengan pri
 - **Warm Organic Neutral Canvas**: Permukaan abu-abu hangat bernuansa stone/olive (`#ECEDE6` di Light Mode, `#141514` di Dark Mode) yang nyaman untuk kerja durasi panjang.
 - **Zero-Shadow Hairline & Tonal Elevation**: **Tidak menggunakan `box-shadow`**. Hierarki kedalaman dibentuk sepenuhnya melalui **5 tingkat tonal surface container** dan **border hairline `1px solid`** (`--border` / `outline-variant`).
 - **Pill-First Controls, Softly Rounded Containers**: Seluruh aksi interaktif (button, search bar, composer, tab, badge, avatar, rail item) berbentuk **pill penuh (`rounded-full`)**, sementara kartu, bubble chat, dan workspace utama memakai sudut membulat lembut (`12px`–`24px`).
-- **High-Contrast Monochrome CTA + Selective Brand Accent**: Tombol aksi utama menggunakan kontras tinggi monokrom (`#1E1F21` di Light, `#E4E5E7` di Dark). Warna aksen periwinkle-indigo (`#6E6CD8`) dipakai secara selektif hanya untuk indikator unread/notifikasi, badge kategori, centang baca (`done_all`), dan ikon sorotan — **bukan** untuk tombol CTA utama.
+- **Cohesive Brand Indigo Primary + Soft Tonal Accents**: Tombol aksi utama (`--primary`), logo sidebar, switch aktif, dan focus ring memakai periwinkle-indigo yang tenang (`#5654C4` di Light, `#5D5BC9` di Dark, teks `#FFFFFF`). Variasi tint indigo lembut dipakai untuk menu sidebar aktif (`--sidebar-active`), percakapan aktif (`--conversation-active`), dan bubble pesan keluar (`--bubble-outgoing`), sementara permukaan dasar tetap hangat dan netral.
 - **Iconography Tunggal (`@iconify/svelte`)**: Seluruh ikon **wajib** memakai `@iconify/svelte` dengan koleksi `material-symbols` agar selaras 1:1 dengan desain tanpa bergantung pada icon font eksternal maupun library ikon lain (`@lucide/svelte`, dll.).
 
 ---
@@ -97,63 +97,61 @@ Semua nilai warna di bawah ini mempertahankan nilai **hex eksak** dari `design.h
 > [!NOTE]
 > Di Dark Mode, `design.html` memakai `dark:hover:bg-dark-primary-container` (`#2C2D30`) pada tombol yang bertuliskan `dark:text-dark-on-primary` (`#1A1B1A`), yang menurunkan kontras teks saat hover. Pada komponen `shadcn-svelte`, gunakan `hover:bg-primary/90` (atau `--primary-hover: #D2D3D6` di `.dark`) agar teks gelap `#1A1B1A` tetap sangat terbaca saat hover.
 
-### 2.3 Brand & Status Semantic Tokens (Konsisten Light & Dark)
+### 2.3 Brand, Status Semantic & Chat Bubble Tokens (Adaptif Light & Dark)
 
-| Token | Hex | Kegunaan | Rasio Kontras |
+| Token | Light (`:root`) | Dark (`.dark`) | Kegunaan |
 | --- | --- | --- | --- |
-| `brand` (`accent` di `design.html`) | `#6E6CD8` | Notification/unread dot, ikon paket pesanan, `done_all` read receipt | `4.52:1` (dgn `#0A0A0A`) |
-| `on-brand` (`on-accent`) | `#0A0A0A` | Teks di atas `#6E6CD8` | — |
-| `brand-container` (`accent-container`) | `#ECEBFC` | Badge unread count, kanal Instagram, segmen VIP, peran Admin, avatar inisial | `8.12:1` (dgn `#3B3994`) |
-| `on-brand-container` (`on-accent-container`) | `#3B3994` | Teks di atas `brand-container` | — |
-| `success` | `#15803D` | Dot status Online | `5.02:1` (dgn `#FFFFFF`) |
-| `on-success` | `#FFFFFF` | Teks di atas `success` | — |
-| `success-container` | `#DCFCE7` | Badge WhatsApp, Online, Terhubung, Aktif, Round-Robin | `8.30:1` (dgn `#14532D`) |
-| `on-success-container` | `#14532D` | Teks di atas `success-container` | — |
-| `warning` | `#B45309` | Indikator peringatan | `5.02:1` (dgn `#FFFFFF`) |
-| `on-warning` | `#FFFFFF` | Teks di atas `warning` | — |
-| `warning-container` | `#FEF3C7` | Badge Menunggu, Prospek, Sibuk, Manual | `8.15:1` (dgn `#78350F`) |
-| `on-warning-container` | `#78350F` | Teks di atas `warning-container` | — |
+| `--brand` | `#6462CC` | `#8B89E6` | Notification/unread dot, ikon paket pesanan, `done_all` read receipt, border item aktif lembut |
+| `--brand-foreground` | `#FAFAF7` | `#121126` | Teks di atas `--brand` |
+| `--brand-container` / `foreground` | `#ECEBFC` / `#3B3994` | `#262542` / `#C9C8F9` | Badge unread count, kanal Instagram, segmen VIP, peran Admin, avatar inisial |
+| `--success` | `#15803D` | `#34B86A` | Dot status Online |
+| `--success-container` / `foreground` | `#E1F6E8` / `#175931` | `#182D20` / `#8DE4AD` | Badge WhatsApp, Online, Terhubung, Aktif, Round-Robin |
+| `--warning` | `#B45309` | `#E59A28` | Indikator peringatan |
+| `--warning-container` / `foreground` | `#FBF0D2` / `#7C3E12` | `#302413` / `#F7CF86` | Badge Menunggu, Prospek, Sibuk, Manual |
+| `--destructive-container` / `foreground` | `#FEE4E2` / `#7F1D1D` | `#3D1C1E` / `#FFB8B3` | Badge/alert error lembut |
+| `--bubble-outgoing` / `foreground` / `border` | `#ECEBFC` / `#222057` / `#D7D5F7` | `#262547` / `#EAEAF9` / `#3A3868` | Bubble pesan keluar agen (Opsi A — Soft Brand Indigo Tint) |
 
 ### 2.4 Mapping Token ke Variabel CSS `shadcn-svelte` (`src/routes/layout.css`)
 
 | Variabel `shadcn-svelte` | Light (`:root`) | Dark (`.dark`) | Catatan Peran |
 | --- | --- | --- | --- |
 | `--background` | `#ECEDE6` | `#141514` | Kanvas halaman & sidebar rail |
-| `--foreground` | `#1A1B1A` | `#E8E9E4` | Teks utama (`on-background` / `on-surface`) |
+| `--foreground` | `#1F201D` | `#E4E5DF` | Teks utama (`on-background` / `on-surface`) |
 | `--surface` | `#F4F5EF` | `#181918` | Main workspace card (`<main>`) |
-| `--surface-foreground` | `#1A1B1A` | `#E8E9E4` | Teks di atas `--surface` |
+| `--surface-foreground` | `#1F201D` | `#E4E5DF` | Teks di atas `--surface` |
 | `--card` | `#FFFFFF` | `#1F201E` | `surface-container-lowest` (kartu, tabel, chat room) |
-| `--card-foreground` | `#1A1B1A` | `#E8E9E4` | Teks di dalam kartu |
+| `--card-foreground` | `#1F201D` | `#E4E5DF` | Teks di dalam kartu |
 | `--popover` | `#FFFFFF` | `#1F201E` | Menu dropdown, dialog, popover, tooltip surface |
-| `--popover-foreground` | `#1A1B1A` | `#E8E9E4` | Teks di dalam popover |
-| `--primary` | `#1E1F21` | `#E4E5E7` | Tombol primer, item navigasi aktif, bubble chat keluar |
-| `--primary-foreground` | `#FFFFFF` | `#1A1B1A` | Teks/ikon di atas `--primary` |
-| `--primary-hover` | `#2F3033` | `#D2D3D6` | Hover state tombol primer (kontras tetap $\ge 11:1$) |
+| `--popover-foreground` | `#1F201D` | `#E4E5DF` | Teks di dalam popover |
+| `--primary` | `#5654C4` | `#5D5BC9` | Tombol primer, logo sidebar, switch aktif |
+| `--primary-foreground` | `#FFFFFF` | `#FFFFFF` | Teks/ikon di atas `--primary` |
+| `--primary-hover` | `#4846B0` | `#6967D4` | Hover state tombol primer |
 | `--secondary` | `#ECEDE6` | `#242523` | `surface-container` (tombol sekunder, badge netral, track tab) |
-| `--secondary-foreground` | `#1A1B1A` | `#E8E9E4` | Teks di atas `--secondary` |
-| `--muted` | `#F7F8F3` | `#1B1C1A` | `surface-container-low` (latar input, header tabel, tile metrik, item chat idle) |
-| `--muted-foreground` | `#5A5B57` | `#B4B5AE` | `on-surface-variant` (teks deskripsi, placeholder, metadata) |
-| `--accent` | `#E4E5DD` | `#2E2F2C` | `surface-container-high` (**hover wash** komponen shadcn seperti Menu, Ghost Button, Select) |
-| `--accent-foreground` | `#1A1B1A` | `#E8E9E4` | Teks di atas hover wash `--accent` |
-| `--destructive` | `#BA1A1A` | `#FFB4AB` | Error & aksi destruktif |
-| `--destructive-foreground` | `#FFFFFF` | `#690005` | Teks di atas `--destructive` |
-| `--border` | `#DDDED6` | `#383935` | `outline-variant` (border hairline `1px` & divider) |
-| `--input` | `#DDDED6` | `#383935` | Border input form |
-| `--ring` | `#1E1F21` | `#E4E5E7` | Focus ring & focus-visible outline (`--primary`) |
+| `--secondary-foreground` | `#1F201D` | `#E4E5DF` | Teks di atas `--secondary` |
+| `--muted` | `#F7F8F3` | `#1B1C1A` | `surface-container-low` (latar input, header tabel, tile metrik, item chat idle, bubble masuk) |
+| `--muted-foreground` | `#5F605B` | `#A2A39C` | `on-surface-variant` (teks deskripsi, placeholder, metadata) |
+| `--accent` | `#E5E6DE` | `#2C2D2A` | `surface-container-high` (**hover wash** komponen shadcn seperti Menu, Ghost Button, Select) |
+| `--accent-foreground` | `#1F201D` | `#E4E5DF` | Teks di atas hover wash `--accent` |
+| `--destructive` | `#BA1A1A` | `#F4A49C` | Error & aksi destruktif |
+| `--destructive-foreground` | `#FFFFFF` | `#4C0D0E` | Teks di atas `--destructive` |
+| `--border` | `#E1E2DA` | `#2D2E2B` | `outline-variant` (border hairline `1px` & divider lembut) |
+| `--input` | `#DCDED5` | `#323330` | Border input form |
+| `--ring` | `#6462CC` | `#8B89E6` | Focus ring & focus-visible outline |
 | `--sidebar` | `#ECEDE6` | `#141514` | Latar sidebar rail |
-| `--sidebar-foreground` | `#1A1B1A` | `#E8E9E4` | Teks sidebar |
-| `--sidebar-primary` | `#1E1F21` | `#E4E5E7` | Item rail aktif |
-| `--sidebar-primary-foreground` | `#FFFFFF` | `#1A1B1A` | Ikon rail aktif |
-| `--sidebar-accent` | `#E4E5DD` | `#2E2F2C` | Hover state item rail |
-| `--sidebar-accent-foreground` | `#1A1B1A` | `#E8E9E4` | Ikon rail saat hover |
-| `--sidebar-border` | `#DDDED6` | `#383935` | Border item rail idle |
-| `--sidebar-ring` | `#1E1F21` | `#E4E5E7` | Focus ring sidebar |
+| `--sidebar-foreground` | `#1F201D` | `#E4E5DF` | Teks sidebar |
+| `--sidebar-primary` | `#5654C4` | `#5D5BC9` | Logo aplikasi di sidebar rail |
+| `--sidebar-primary-foreground` | `#FFFFFF` | `#FFFFFF` | Ikon logo sidebar |
+| `--sidebar-accent` | `#E5E6DE` | `#2C2D2A` | Hover state item rail |
+| `--sidebar-accent-foreground` | `#1F201D` | `#E4E5DF` | Ikon rail saat hover |
+| `--sidebar-border` | `#E1E2DA` | `#2B2C29` | Border item rail |
+| `--sidebar-ring` | `#6462CC` | `#8B89E6` | Focus ring sidebar |
 
 **Token Ekstra (Custom `@theme inline`)**:
-- `--brand` (`#6E6CD8`), `--brand-foreground` (`#0A0A0A`), `--brand-container` (`#ECEBFC`), `--brand-container-foreground` (`#3B3994`)
-- `--success` (`#15803D`), `--success-foreground` (`#FFFFFF`), `--success-container` (`#DCFCE7`), `--success-container-foreground` (`#14532D`)
-- `--warning` (`#B45309`), `--warning-foreground` (`#FFFFFF`), `--warning-container` (`#FEF3C7`), `--warning-container-foreground` (`#78350F`)
-- `--destructive-container` (`#FEE2E2` light / `#93000A` dark), `--destructive-container-foreground` (`#7F1D1D` light / `#FFDAD6` dark)
+- `--brand` / `--brand-foreground` / `--brand-container` / `--brand-container-foreground` (adaptif Light & Dark)
+- `--success` / `--success-foreground` / `--success-container` / `--success-container-foreground` (adaptif Light & Dark)
+- `--warning` / `--warning-foreground` / `--warning-container` / `--warning-container-foreground` (adaptif Light & Dark)
+- `--destructive-container` / `--destructive-container-foreground` (adaptif Light & Dark)
+- `--bubble-outgoing` / `--bubble-outgoing-foreground` / `--bubble-outgoing-border` (bubble pesan keluar bernuansa indigo lembut)
 - `--surface-dim`, `--surface-bright`, `--surface-container-lowest`, `--surface-container-low`, `--surface-container`, `--surface-container-high`, `--surface-container-highest`, `--outline`
 
 > [!IMPORTANT]
@@ -219,8 +217,8 @@ Di Tailwind v4 + `shadcn-svelte`, gunakan utility **`type-*`** (bukan `--text-*`
   2. **Lapisan 1 — Workspace Shell (`bg-surface`)**: `#F4F5EF` (light) / `#181918` (dark), `rounded-xl` (`24px`), `border border-border`.
   3. **Lapisan 2 — Content Cards & Active Surfaces (`bg-card`)**: `#FFFFFF` (light) / `#1F201E` (dark), `rounded-lg` (`20px`), `border border-border`.
   4. **Lapisan 3 — Nested Recessed Tiles / Inputs (`bg-muted`)**: `#F7F8F3` (light) / `#1B1C1A` (dark), `rounded-md` (`12px`), `border border-border`.
-- **Border Hairline**: `1px solid var(--border)` (`#DDDED6` light / `#383935` dark).
-- **Active Item Highlight**: Pada item percakapan yang sedang dipilih, gunakan `bg-card border-primary` (bukan latar berwarna mencolok).
+- **Border Hairline**: `1px solid var(--border)` (`#E1E2DA` light / `#2D2E2B` dark).
+- **Active Item Highlight**: Pada item percakapan yang sedang dipilih, gunakan fill aksen indigo lembut tanpa border (`bg-conversation-active`: `#E4E2FA` di Light, `#23223D` di Dark), dengan avatar & badge `brand` di dalamnya naik ke `bg-conversation-active-avatar` (`#FFFFFF` di Light, `#34325E` di Dark) agar tidak menyatu dengan latar kartu. Item idle transparan (`bg-transparent hover:bg-surface-bright/55`).
 
 ---
 
@@ -336,8 +334,8 @@ Gunakan koleksi **`material-symbols`** dari Iconify agar bentuk visual sama pers
 
 - **Tanpa Top Header**: Top Header (nama aplikasi, page title, notifikasi) dihilangkan agar ruang kerja vertikal maksimal; judul halaman tetap ditampilkan di `<title>` tab browser.
 - **Persistent Left Sidebar Rail (`w-16` / `64px`, `py-gutter-md`)**:
-  - Atas: Logo bundar `size-10 rounded-full bg-sidebar-primary text-sidebar-primary-foreground`, diikuti `<nav>` vertikal (`gap-gutter-sm`) berisi 5 item bulat `size-11 rounded-full` (Kotak Masuk + unread dot `size-2.5 bg-brand`, Kontak, Template Pesan, Team, Pengguna).
-  - Bawah: **Vertical Slide Theme Toggle** (`p-1 rounded-full bg-surface-container-lowest border border-sidebar-border`, 2 pill bundar `size-8` untuk `dark_mode` & `light_mode` yang terhubung ke `mode-watcher`), tombol **Pengaturan** (`size-10 rounded-full`), dan **Avatar Profil** (`size-10 rounded-full` dengan status dot `bg-success` + `DropdownMenu` ke `/profile`, `/pengaturan`, dan `Keluar`) tepat di bawah Pengaturan.
+  - Atas: Logo bundar `size-10 rounded-full bg-sidebar-primary text-sidebar-primary-foreground`, diikuti `<nav>` vertikal (`gap-gutter-sm`) berisi 5 item bulat `size-11 rounded-full` (aktif: `bg-sidebar-active text-sidebar-active-foreground border border-sidebar-active-border` — `#D6D3FA` / `#2B287C` / `#ADA9EE` di Light dan `#262542` / `#C9C8F9` / `#3A3868` di Dark; idle: transparan `hover:bg-sidebar-accent`; Kotak Masuk + unread dot `size-2.5 bg-brand`, Kontak, Template Pesan, Team, Pengguna).
+  - Bawah: **Vertical Slide Theme Toggle** (`p-1 rounded-full bg-surface-container-lowest border border-sidebar-border`, 2 pill bundar `size-8` untuk `dark_mode` & `light_mode` dengan highlight tonal `bg-surface-container-highest` yang terhubung ke `mode-watcher`), tombol **Pengaturan** (`size-10 rounded-full`, gaya aktif/idle senada nav utama), dan **Avatar Profil** (`size-10 rounded-full` dengan status dot `bg-success` + `DropdownMenu` ke `/profile`, `/pengaturan`, dan `Keluar`) tepat di bawah Pengaturan.
 - **Main Workspace Card (`<main>`)**:
   - Terkunci dalam `h-dvh overflow-hidden` dengan wrapper luar ringkas (`py-gutter-sm pr-gutter-sm`): `flex min-h-0 flex-1 flex-col bg-surface rounded-xl border border-border`.
   - Padding & scroll: `overflow-hidden p-gutter-sm` khusus **Kotak Masuk** (scroll internal hanya di daftar percakapan & thread pesan), `overflow-y-auto p-gutter-lg` untuk halaman lain.
@@ -348,10 +346,10 @@ Gunakan koleksi **`material-symbols`** dari Iconify agar bentuk visual sama pers
 1. **Kotak Masuk (`/`)**: Grid 2-pane proporsi `lg:grid-cols-[minmax(260px,4fr)_11fr]` (`4/15` daftar percakapan + `11/15` ruang obrolan aktif) dengan jarak antar panel `gap-gutter-md` (`12px`). Pada layar `< lg` menggunakan pola master-detail penuh (daftar percakapan ↔ ruang obrolan dengan tombol kembali `arrow_back`).
    - **Panel Kiri (`ConversationList`)**:
      - Bar pencarian & filter (`h-16 border-b border-border` — tinggi `64px` sejajar presisi dengan garis bawah header ruang obrolan): search pill (`h-11 rounded-full`) + tombol filter bulat (`size-11`, `DropdownMenu.RadioGroup`).
-     - Daftar percakapan di bawah sekat (`pt-gutter-sm`, scroll vertikal independen `overflow-y-auto`, `gap-1.5`): kartu ringkas (`rounded-lg p-2.5 gap-2.5`, aktif: `bg-card border-primary`, idle: `bg-muted border-border`), avatar `size-10`, preview pesan **1 baris (`truncate` → `...`)**, badge kanal & unread/status.
+     - Daftar percakapan di bawah sekat (`pt-gutter-sm`, scroll vertikal independen `overflow-y-auto`, `gap-1.5`): kartu ringkas tanpa border (`rounded-lg p-2.5 gap-2.5`, aktif: `bg-conversation-active` dengan avatar & badge `brand` memakai `bg-conversation-active-avatar`, idle: `bg-transparent hover:bg-surface-bright/55`), avatar `size-10`, preview pesan **1 baris (`truncate` → `...`)**, badge kanal & unread/status.
    - **Panel Kanan (`ChatRoom`, `bg-card rounded-lg border overflow-hidden`)**:
      - **Chat Header** (`min-h-[63px] px-gutter-lg py-2 border-b`, total `64px` dengan border atas kartu — sejajar dengan sekat panel kiri): avatar `size-11` + online dot + nama + badge kanal/status + meta telepon & agen + tombol **Alihkan** (dropdown agen) & **Tandai Selesai / Buka Kembali**.
-     - **Thread Pesan** (scroll vertikal independen `flex-1 min-h-0 overflow-y-auto p-gutter-lg gap-gutter-md`): date pill (`Badge variant="muted"`), **pesan masuk tanpa avatar** (`bg-muted rounded-lg rounded-bl-sm border px-3 py-2.5` + opsional context card pesanan `rounded-md bg-card p-2`), **pesan keluar dengan avatar agen pembalas** (`bg-primary text-primary-foreground rounded-lg rounded-br-sm px-3 py-2.5`, timestamp `type-mono-sm` + `done_all`, diikuti `Avatar size-7` agen yang membalas + `Tooltip` nama agen).
+     - **Thread Pesan** (scroll vertikal independen `flex-1 min-h-0 overflow-y-auto p-gutter-lg gap-gutter-md`): date pill (`Badge variant="muted"`), **pesan masuk tanpa avatar** (`bg-muted rounded-lg rounded-bl-sm border px-3 py-2.5` + opsional context card pesanan `rounded-md bg-card p-2`), **pesan keluar dengan avatar agen pembalas** (`bg-bubble-outgoing text-bubble-outgoing-foreground border border-bubble-outgoing-border rounded-lg rounded-br-sm px-3 py-2.5`, timestamp `type-mono-sm` + `done_all`, diikuti `Avatar size-7` agen yang membalas + `Tooltip` nama agen).
      - **Composer Footer** (`bg-muted border-t p-gutter-sm`, tanpa baris chip `Template cepat:`): pill input form (`rounded-full bg-card p-1.5`) berisi tombol lampiran (`attach_file`), dropdown sisip template (`quick_phrases`), input borderless, dan tombol `Kirim`.
 2. **Kontak (`/kontak`)**: Action bar (pill filter tabs: Semua Kontak / VIP / Prospek + tombol Impor CSV & Tambah Kontak) → Data Table Card (`bg-card rounded-lg border`, header `bg-muted`, baris hover `bg-muted`, aksi pill `Buka Chat`).
 3. **Template Pesan (`/template`)**: Action bar (tabs: Semua / Pengiriman / Pembayaran + tombol Buat Template) → Grid 3 kolom (`grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6`). Setiap kartu (`bg-card rounded-lg border p-6`): badge slash command `type-mono-sm` + badge jumlah pakai, judul + body, footer 2 kolom tombol `Salin` (secondary) & `Ubah` (primary).
@@ -394,7 +392,7 @@ Style base `shadcn-svelte` yang dipilih: **`maia`** (rounded & breathable, palin
 
 ### Don'ts
 - **Jangan gunakan `box-shadow` / `shadow-*`** pada kartu, tombol, atau input — sistem desain ini murni flat hairline + tonal elevation.
-- **Jangan gunakan warna `#6E6CD8` (`bg-brand`) untuk tombol CTA utama** — CTA utama selalu monokrom (`bg-primary`).
+- **Jangan gunakan warna neon/oversaturated** untuk tombol CTA utama — selalu gunakan token `--primary` (`#5654C4` Light / `#5D5BC9` Dark) agar tetap adem di mata.
 - **Jangan menebalkan font `Alata`** (`font-bold` / `font-semibold` dilarang pada `type-display-*` dan `type-headline-*`).
 - **Jangan gunakan `--text-*`** di `@theme` untuk custom type scale — selalu pakai `@utility type-*`.
 - **Jangan gunakan library ikon selain `@iconify/svelte`** dan jangan mengimpor stylesheet Google Material Symbols.

@@ -74,7 +74,7 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger
 				aria-label={`Filter kotak masuk (${activeFilterLabel})`}
-				class="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors duration-state-change ease-state-change hover:bg-secondary"
+				class="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-card text-foreground transition-colors duration-state-change ease-state-change hover:bg-secondary"
 			>
 				<Icon icon="material-symbols:tune" class="size-[18px]" aria-hidden="true" />
 				{#if hasActiveFilter}
@@ -143,15 +143,16 @@
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
 				{#each conversations as chat (chat.id)}
 					{@const isSelected = chat.id === selectedId}
+					{@const channelVariant = channelBadgeVariant(chat.channel)}
 					<button
 						type="button"
 						onclick={() => onSelect(chat.id)}
 						aria-pressed={isSelected}
 						class={cn(
-							'flex w-full cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors duration-state-change ease-state-change',
+							'group flex w-full cursor-pointer items-start gap-2.5 rounded-lg p-2.5 text-left transition-colors duration-state-change ease-state-change',
 							isSelected
-								? 'border-primary bg-card'
-								: 'border-border bg-muted hover:bg-card'
+								? 'bg-conversation-active'
+								: 'bg-transparent hover:bg-surface-bright/55'
 						)}
 					>
 						<div class="relative shrink-0">
@@ -159,12 +160,23 @@
 								{#if chat.avatarUrl}
 									<Avatar.Image src={chat.avatarUrl} alt={chat.name} />
 								{/if}
-								<Avatar.Fallback class="type-label-md">{chat.initials}</Avatar.Fallback>
+								<Avatar.Fallback
+									class={cn(
+										'type-label-md transition-colors duration-state-change',
+										isSelected &&
+											'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
+									)}
+								>
+									{chat.initials}
+								</Avatar.Fallback>
 							</Avatar.Root>
 							{#if chat.online}
 								<span
 									aria-label="Online"
-									class="absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 ring-card"
+									class={cn(
+										'absolute right-0 bottom-0 size-2.5 rounded-full bg-success ring-2 transition-colors duration-state-change',
+										isSelected ? 'ring-conversation-active' : 'ring-surface'
+									)}
 								></span>
 							{/if}
 						</div>
@@ -180,10 +192,28 @@
 							</p>
 
 							<div class="flex items-center justify-between gap-2 pt-0.5">
-								<Badge variant={channelBadgeVariant(chat.channel)}>{chat.channel}</Badge>
+								<Badge
+									variant={channelVariant}
+									class={cn(
+										isSelected &&
+											channelVariant === 'brand' &&
+											'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
+									)}
+								>
+									{chat.channel}
+								</Badge>
 
 								{#if chat.unreadCount > 0}
-									<Badge variant="brand" class="px-1.5 tabular-nums">{chat.unreadCount}</Badge>
+									<Badge
+										variant="brand"
+										class={cn(
+											'px-1.5 tabular-nums',
+											isSelected &&
+												'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
+										)}
+									>
+										{chat.unreadCount}
+									</Badge>
 								{:else if chat.status === 'menunggu'}
 									<Badge variant="warning">Menunggu</Badge>
 								{:else if chat.status === 'selesai'}

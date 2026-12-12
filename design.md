@@ -357,6 +357,11 @@ Gunakan koleksi **`material-symbols`** dari Iconify agar bentuk visual sama pers
 5. **Profile (`/profile`)**: Grid 12 kolom (`lg:col-span-4` kartu identitas: avatar editable `size-24`, nama `type-headline-md`, peran, badge Online, 3 tile KPI `Selesai / Rating / Respon`; `lg:col-span-8` form Informasi Pribadi 2 kolom + kartu Keamanan Akun 2FA).
 6. **Team (`/team`)**: Action bar (tabs: Semua Team / Routing Otomatis + tombol Buat Team) → Grid 2 kolom kartu Team (`bg-card rounded-lg border p-6`) berisi ikon tim bulat, deskripsi, badge routing (`Round-Robin` / `Manual`), 2 tile statistik (`Anggota Online`, `Obrolan Aktif`), avatar stack overlap (`-space-x-2 ring-2 ring-card`), dan tombol `Kelola Team`.
 7. **Pengguna (`/pengguna`)**: Action bar (tabs: Semua / Admin / Agen + tombol Undang Pengguna) → Data Table Card (kolom Pengguna, Peran, Team, Status, Aksi `Atur Peran`).
+8. **Autentikasi (`/auth/login`, `/auth/otp`, `/auth/forgot-password`, `/auth/new-password`)**: Memakai layout standalone tanpa sidebar rail (`src/routes/auth/+layout.svelte`) di dalam shell `bg-surface rounded-xl border` dengan top bar ringkas (logo `Chat Bre` + toggle tema gelap/terang) dan grid 2-kolom pada layar desktop (kiri: panel preview omnichannel `bg-muted`, kanan: kartu form `bg-card`):
+   - **Masuk (`/auth/login`)**: Input email kerja & kata sandi (toggle visibilitas), checkbox *Ingat sesi*, link *Lupa kata sandi?*, tombol CTA primer `Masuk`, dan opsi cepat `Masuk dengan Kode OTP`.
+   - **Verifikasi OTP (`/auth/otp`)**: `InputOTP` 6 digit (3 + separator + 3) berbasis `bits-ui` dengan `font-mono tabular-nums`, dukungan *paste* otomatis, validasi, dan timer hitung mundur kirim ulang kode.
+   - **Lupa Kata Sandi (`/auth/forgot-password`)**: Alur 2 langkah (input email kerja terdaftar → status konfirmasi terkirim dengan tombol langsung ke `/auth/otp?flow=reset` & tombol kirim ulang ber-timer).
+   - **Kata Sandi Baru (`/auth/new-password`)**: Input kata sandi baru & konfirmasi (toggle visibilitas), indikator kekuatan sandi 4 segmen + checklist syarat real-time, lalu redirect ke `/auth/login?status=reset-success`.
 
 ---
 

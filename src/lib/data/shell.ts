@@ -77,7 +77,11 @@ export const PAGE_TITLES: Record<string, string> = {
 	'/team': 'Team',
 	'/pengguna': 'Pengguna',
 	'/pengaturan': 'Pengaturan',
-	'/profile': 'Profile'
+	'/profile': 'Profile',
+	'/auth/login': 'Masuk',
+	'/auth/otp': 'Verifikasi OTP',
+	'/auth/forgot-password': 'Lupa Kata Sandi',
+	'/auth/new-password': 'Kata Sandi Baru'
 };
 
 export const DUMMY_CURRENT_USER: ShellUser = {

@@ -281,8 +281,12 @@
 
 				<DropdownMenu.Group>
 					<DropdownMenu.Item variant="destructive" class="cursor-pointer rounded-md">
-						<Icon icon="material-symbols:logout" class="size-4" aria-hidden="true" />
-						<span class="type-body-md">Keluar</span>
+						{#snippet child({ props })}
+							<a {...props} href="/auth/login">
+								<Icon icon="material-symbols:logout" class="size-4" aria-hidden="true" />
+								<span class="type-body-md">Keluar</span>
+							</a>
+						{/snippet}
 					</DropdownMenu.Item>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>

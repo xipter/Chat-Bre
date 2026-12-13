@@ -280,14 +280,19 @@
 				<DropdownMenu.Separator />
 
 				<DropdownMenu.Group>
-					<DropdownMenu.Item variant="destructive" class="cursor-pointer rounded-md">
-						{#snippet child({ props })}
-							<a {...props} href="/auth/login">
-								<Icon icon="material-symbols:logout" class="size-4" aria-hidden="true" />
-								<span class="type-body-md">Keluar</span>
-							</a>
-						{/snippet}
-					</DropdownMenu.Item>
+					<form method="POST" action="/auth/logout" class="w-full">
+						<DropdownMenu.Item
+							variant="destructive"
+							class="w-full cursor-pointer rounded-md text-left"
+						>
+							{#snippet child({ props })}
+								<button {...props} type="submit">
+									<Icon icon="material-symbols:logout" class="size-4" aria-hidden="true" />
+									<span class="type-body-md">Keluar</span>
+								</button>
+							{/snippet}
+						</DropdownMenu.Item>
+					</form>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

@@ -11,7 +11,8 @@
 		DUMMY_CURRENT_USER,
 		MAIN_NAV_ITEMS,
 		SETTINGS_NAV_ITEM,
-		resolvePageTitle
+		resolvePageTitle,
+		type ShellUser
 	} from '#lib/data/shell.js';
 	import { cn } from '#lib/utils.js';
 	import favicon from '#lib/assets/favicon.svg';
@@ -25,6 +26,40 @@
 	let pageTitle = $derived(resolvePageTitle(currentPath));
 	let isInboxPage = $derived(currentPath === '/');
 	let isAuthRoute = $derived(currentPath === '/auth' || currentPath.startsWith('/auth/'));
+
+	let currentUser = $derived.by<ShellUser>(() => {
+		if (!claims) return DUMMY_CURRENT_USER;
+
+		const email = typeof claims.email === 'string' ? claims.email : DUMMY_CURRENT_USER.email;
+		const metadata =
+			claims.user_metadata && typeof claims.user_metadata === 'object'
+				? (claims.user_metadata as Record<string, unknown>)
+				: null;
+		const metaName =
+			(typeof metadata?.full_name === 'string' && metadata.full_name.trim()) ||
+			(typeof metadata?.name === 'string' && metadata.name.trim()) ||
+			'';
+		const fallbackName = email.split('@')[0]?.replace(/[._-]+/g, ' ') || 'Pengguna';
+		const name =
+			metaName ||
+			fallbackName.replace(/\b\w/g, (char) => char.toUpperCase());
+		const initials =
+			name
+				.split(/\s+/)
+				.filter(Boolean)
+				.slice(0, 2)
+				.map((part) => part[0]?.toUpperCase() ?? '')
+				.join('') || 'CB';
+
+		return {
+			name,
+			email,
+			initials,
+			role: 'Anggota Tim',
+			team: 'Workspace',
+			status: 'Online'
+		};
+	});
 
 	onMount(() => {
 		const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -57,7 +92,7 @@
 				{currentPath}
 				items={MAIN_NAV_ITEMS}
 				settingsItem={SETTINGS_NAV_ITEM}
-				user={DUMMY_CURRENT_USER}
+				user={currentUser}
 				brandName={APP_BRAND.name}
 				brandIcon={APP_BRAND.logoIcon}
 				brandHref={APP_BRAND.homeHref}

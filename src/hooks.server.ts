@@ -4,11 +4,7 @@ import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { getSupabasePublicConfig } from '#lib/supabase/config.js';
 import type { Database } from '#lib/types/database.types.js';
 
-/**
- * Flip to `true` once `/auth/*` form actions are wired to Supabase Auth (Tahap 5)
- * so unauthenticated requests to app routes redirect to `/auth/login`.
- */
-const ENFORCE_AUTH_REDIRECTS = false;
+const ENFORCE_AUTH_REDIRECTS = true;
 
 const AUTH_GUEST_ONLY_PATHS = new Set(['/auth', '/auth/login', '/auth/forgot-password']);
 
@@ -68,13 +64,22 @@ const authGuardHandle: Handle = async ({ event, resolve }) => {
 	event.locals.claims = claims;
 
 	if (ENFORCE_AUTH_REDIRECTS) {
-		const { pathname } = event.url;
+		const { pathname, search } = event.url;
 
 		if (!claims && !isAuthRoute(pathname)) {
-			redirect(303, '/auth/login');
+			const nextTarget = `${pathname}${search}`;
+			const loginUrl =
+				nextTarget && nextTarget !== '/'
+					? `/auth/login?next=${encodeURIComponent(nextTarget)}`
+					: '/auth/login';
+			redirect(303, loginUrl);
 		}
 
-		if (claims && AUTH_GUEST_ONLY_PATHS.has(pathname)) {
+		if (
+			claims &&
+			(AUTH_GUEST_ONLY_PATHS.has(pathname) ||
+				(pathname === '/auth/otp' && event.url.searchParams.get('flow') !== 'reset'))
+		) {
 			redirect(303, '/');
 		}
 	}

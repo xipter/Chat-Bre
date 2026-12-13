@@ -1,17 +1,27 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
+	import type { PageProps } from './$types';
+
+	let { form }: PageProps = $props();
 
 	let email = $state('');
 	let submittedEmail = $state('');
 	let isSubmitting = $state(false);
-	let errorMessage = $state('');
+	let isResending = $state(false);
+	let clientError = $state('');
+	let dismissServerError = $state(false);
 	let emailSent = $state(false);
 	let cooldown = $state(0);
 	let resentNotice = $state(false);
+
+	let activeError = $derived(
+		clientError || (!dismissServerError ? (form?.errorMessage ?? '') : '')
+	);
 
 	let formattedCooldown = $derived.by(() => {
 		const minutes = String(Math.floor(cooldown / 60)).padStart(2, '0');
@@ -27,38 +37,15 @@
 		return () => clearInterval(timer);
 	});
 
-	async function handleSubmit(event: SubmitEvent) {
-		event.preventDefault();
-		errorMessage = '';
-
-		const trimmedEmail = email.trim();
-		if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-			errorMessage = 'Masukkan alamat email kerja terdaftar yang valid.';
-			return;
-		}
-
-		isSubmitting = true;
-		await new Promise((resolve) => setTimeout(resolve, 450));
-		isSubmitting = false;
-
-		submittedEmail = trimmedEmail;
-		emailSent = true;
-		cooldown = 60;
-	}
-
-	function handleResend() {
-		if (cooldown > 0) return;
-		cooldown = 60;
-		resentNotice = true;
-		setTimeout(() => {
-			resentNotice = false;
-		}, 3000);
+	function clearErrors() {
+		clientError = '';
+		dismissServerError = true;
 	}
 
 	function handleUseAnotherEmail() {
 		emailSent = false;
 		resentNotice = false;
-		errorMessage = '';
+		clearErrors();
 	}
 </script>
 
@@ -90,7 +77,7 @@
 			</div>
 		</div>
 
-		{#if errorMessage}
+		{#if activeError}
 			<div
 				role="alert"
 				class="flex items-start gap-2.5 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
@@ -100,21 +87,49 @@
 					class="mt-0.5 size-4 shrink-0"
 					aria-hidden="true"
 				/>
-				<span class="type-body-sm">{errorMessage}</span>
+				<span class="type-body-sm">{activeError}</span>
 			</div>
 		{/if}
 
-		<form onsubmit={handleSubmit} novalidate class="flex flex-col gap-gutter-lg">
+		<form
+			method="POST"
+			novalidate
+			use:enhance={({ cancel }) => {
+				clearErrors();
+				dismissServerError = false;
+
+				const trimmedEmail = email.trim();
+				if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+					clientError = 'Masukkan alamat email kerja terdaftar yang valid.';
+					cancel();
+					return;
+				}
+
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					isSubmitting = false;
+					if (result.type === 'success') {
+						submittedEmail = trimmedEmail;
+						emailSent = true;
+						cooldown = 60;
+					}
+					await update({ reset: false });
+				};
+			}}
+			class="flex flex-col gap-gutter-lg"
+		>
 			<div class="flex flex-col gap-1.5">
 				<Label for="forgot-email" class="type-label-md">Email Kerja Terdaftar</Label>
 				<Input
 					id="forgot-email"
+					name="email"
 					type="email"
 					autocomplete="email"
 					placeholder="raka@chatbre.id"
 					bind:value={email}
-					aria-invalid={errorMessage ? true : undefined}
-					oninput={() => (errorMessage = '')}
+					aria-invalid={activeError ? true : undefined}
+					oninput={clearErrors}
+					disabled={isSubmitting}
 					required
 				/>
 			</div>
@@ -143,8 +158,8 @@
 					aria-hidden="true"
 				/>
 				<p class="type-body-sm text-muted-foreground">
-					Demi keamanan workspace, tautan dan kode OTP pemulihan hanya berlaku selama
-					<span class="font-medium text-foreground">15 menit</span>.
+					Demi keamanan workspace, tautan dan kode OTP pemulihan hanya berlaku sementara. Klik
+					tautan di email atau masukkan kode OTP untuk lanjut.
 				</p>
 			</div>
 		</div>
@@ -183,6 +198,20 @@
 			</div>
 		{/if}
 
+		{#if activeError}
+			<div
+				role="alert"
+				class="flex items-start gap-2.5 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
+			>
+				<Icon
+					icon="material-symbols:error-outline"
+					class="mt-0.5 size-4 shrink-0"
+					aria-hidden="true"
+				/>
+				<span class="type-body-sm">{activeError}</span>
+			</div>
+		{/if}
+
 		<div class="flex flex-col gap-gutter-sm">
 			<Button
 				href={`/auth/otp?email=${encodeURIComponent(submittedEmail)}&flow=reset`}
@@ -192,22 +221,48 @@
 				<Icon icon="material-symbols:arrow-forward" data-icon="inline-end" aria-hidden="true" />
 			</Button>
 
-			<Button
-				variant="secondary"
-				onclick={handleResend}
-				disabled={cooldown > 0}
-				class="type-label-md h-10 w-full"
+			<form
+				method="POST"
+				use:enhance={() => {
+					clearErrors();
+					dismissServerError = false;
+					isResending = true;
+					return async ({ result, update }) => {
+						isResending = false;
+						if (result.type === 'success') {
+							cooldown = 60;
+							resentNotice = true;
+							setTimeout(() => {
+								resentNotice = false;
+							}, 3000);
+						}
+						await update({ reset: false });
+					};
+				}}
 			>
-				<Icon icon="material-symbols:refresh" data-icon="inline-start" aria-hidden="true" />
-				{#if cooldown > 0}
-					<span class="tabular-nums">Kirim Ulang dalam {formattedCooldown}</span>
-				{:else}
-					Kirim Ulang Email
-				{/if}
-			</Button>
+				<input type="hidden" name="email" value={submittedEmail} />
+				<input type="hidden" name="resend" value="1" />
+				<Button
+					type="submit"
+					variant="secondary"
+					disabled={cooldown > 0 || isResending}
+					class="type-label-md h-10 w-full"
+				>
+					<Icon icon="material-symbols:refresh" data-icon="inline-start" aria-hidden="true" />
+					{#if isResending}
+						Mengirim Ulang...
+					{:else if cooldown > 0}
+						<span class="tabular-nums">Kirim Ulang dalam {formattedCooldown}</span>
+					{:else}
+						Kirim Ulang Email
+					{/if}
+				</Button>
+			</form>
 		</div>
 
-		<div class="flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-3.5 py-2.5">
+		<div
+			class="flex items-center justify-between gap-2 rounded-md border border-border bg-muted px-3.5 py-2.5"
+		>
 			<span class="type-body-sm text-muted-foreground">Salah alamat email?</span>
 			<button
 				type="button"

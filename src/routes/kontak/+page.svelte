@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -9,19 +10,17 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
-	import {
-		DUMMY_CONTACTS,
-		segmentBadgeVariant,
-		type ContactItem,
-		type ContactSegment
-	} from '#lib/data/contacts.js';
+	import { segmentBadgeVariant, type ContactSegment } from '#lib/data/contacts.js';
 	import { channelBadgeVariant, type ChatChannel } from '#lib/data/inbox.js';
+	import type { PageProps } from './$types';
 
-	let contacts = $state<ContactItem[]>(structuredClone(DUMMY_CONTACTS));
+	let { data, form }: PageProps = $props();
+
 	let activeTab = $state<'semua' | 'VIP' | 'Pelanggan' | 'Prospek'>('semua');
 	let searchQuery = $state('');
 	let addDialogOpen = $state(false);
-	let importMessage = $state('');
+	let isSubmitting = $state(false);
+	let noticeMessage = $state('');
 
 	let newName = $state('');
 	let newCity = $state('');
@@ -42,6 +41,7 @@
 		{ value: 'Prospek', label: 'Prospek' }
 	];
 
+	let contacts = $derived(data.contacts);
 	let vipCount = $derived(contacts.filter((c) => c.segment === 'VIP').length);
 	let customerCount = $derived(contacts.filter((c) => c.segment === 'Pelanggan').length);
 	let prospectCount = $derived(contacts.filter((c) => c.segment === 'Prospek').length);
@@ -60,47 +60,10 @@
 		});
 	});
 
-	function getInitials(name: string): string {
-		return name
-			.trim()
-			.split(/\s+/)
-			.slice(0, 2)
-			.map((part) => part[0]?.toUpperCase() ?? '')
-			.join('');
-	}
-
-	function handleAddContact(event: SubmitEvent) {
-		event.preventDefault();
-		if (!newName.trim() || !newPhone.trim()) return;
-
-		contacts = [
-			{
-				id: `contact-${Date.now()}`,
-				name: newName.trim(),
-				initials: getInitials(newName),
-				city: newCity.trim() || 'Jakarta',
-				phone: newPhone.trim(),
-				email: newEmail.trim() || '-',
-				channel: newChannel,
-				segment: newSegment,
-				lastInteraction: 'Baru saja'
-			},
-			...contacts
-		];
-
-		newName = '';
-		newCity = '';
-		newPhone = '';
-		newEmail = '';
-		newChannel = 'WhatsApp';
-		newSegment = 'Pelanggan';
-		addDialogOpen = false;
-	}
-
-	function handleMockImport() {
-		importMessage = 'Impor CSV siap dihubungkan ke backend.';
+	function showNotice(message: string) {
+		noticeMessage = message;
 		setTimeout(() => {
-			importMessage = '';
+			if (noticeMessage === message) noticeMessage = '';
 		}, 3000);
 	}
 </script>
@@ -157,11 +120,6 @@
 				/>
 			</label>
 
-			<Button variant="outline" onclick={handleMockImport}>
-				<Icon icon="material-symbols:upload-file-outline" data-icon="inline-start" aria-hidden="true" />
-				Impor CSV
-			</Button>
-
 			<Dialog.Root bind:open={addDialogOpen}>
 				<Dialog.Trigger>
 					{#snippet child({ props })}
@@ -180,26 +138,74 @@
 						</Dialog.Description>
 					</Dialog.Header>
 
-					<form onsubmit={handleAddContact} class="flex flex-col gap-gutter-md">
+					<form
+						method="POST"
+						action="?/create"
+						use:enhance={() => {
+							isSubmitting = true;
+							return async ({ result, update }) => {
+								isSubmitting = false;
+								if (result.type === 'success') {
+									newName = '';
+									newCity = '';
+									newPhone = '';
+									newEmail = '';
+									newChannel = 'WhatsApp';
+									newSegment = 'Pelanggan';
+									addDialogOpen = false;
+									showNotice('Kontak baru berhasil disimpan ke database.');
+								}
+								await update();
+							};
+						}}
+						class="flex flex-col gap-gutter-md"
+					>
+						<input type="hidden" name="channel" value={newChannel} />
+						<input type="hidden" name="segment" value={newSegment} />
+
 						<div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
 							<div class="flex flex-col gap-1.5">
 								<Label for="contact-name" class="type-label-md">Nama Lengkap</Label>
-								<Input id="contact-name" bind:value={newName} placeholder="Contoh: Rina Wulandari" required />
+								<Input
+									id="contact-name"
+									name="name"
+									bind:value={newName}
+									placeholder="Contoh: Rina Wulandari"
+									required
+								/>
 							</div>
 							<div class="flex flex-col gap-1.5">
 								<Label for="contact-city" class="type-label-md">Kota</Label>
-								<Input id="contact-city" bind:value={newCity} placeholder="Contoh: Jakarta Selatan" />
+								<Input
+									id="contact-city"
+									name="city"
+									bind:value={newCity}
+									placeholder="Contoh: Jakarta Selatan"
+								/>
 							</div>
 						</div>
 
 						<div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
 							<div class="flex flex-col gap-1.5">
 								<Label for="contact-phone" class="type-label-md">Nomor Telepon</Label>
-								<Input id="contact-phone" type="tel" bind:value={newPhone} placeholder="+62 812-xxxx-xxxx" required />
+								<Input
+									id="contact-phone"
+									name="phone"
+									type="tel"
+									bind:value={newPhone}
+									placeholder="+62 812-xxxx-xxxx"
+									required
+								/>
 							</div>
 							<div class="flex flex-col gap-1.5">
 								<Label for="contact-email" class="type-label-md">Email</Label>
-								<Input id="contact-email" type="email" bind:value={newEmail} placeholder="nama@domain.com" />
+								<Input
+									id="contact-email"
+									name="email"
+									type="email"
+									bind:value={newEmail}
+									placeholder="nama@domain.com"
+								/>
 							</div>
 						</div>
 
@@ -237,8 +243,12 @@
 						</div>
 
 						<Dialog.Footer class="pt-2">
-							<Button variant="secondary" onclick={() => (addDialogOpen = false)}>Batal</Button>
-							<Button type="submit">Simpan Kontak</Button>
+							<Button type="button" variant="secondary" onclick={() => (addDialogOpen = false)}>
+								Batal
+							</Button>
+							<Button type="submit" disabled={isSubmitting}>
+								{isSubmitting ? 'Menyimpan...' : 'Simpan Kontak'}
+							</Button>
 						</Dialog.Footer>
 					</form>
 				</Dialog.Content>
@@ -246,10 +256,17 @@
 		</div>
 	</div>
 
-	{#if importMessage}
-		<div class="flex items-center gap-2 rounded-md border border-border bg-card px-gutter-lg py-2.5">
-			<Icon icon="material-symbols:check-circle-outline" class="size-4 text-success" aria-hidden="true" />
-			<span class="type-body-sm text-foreground">{importMessage}</span>
+	{#if noticeMessage}
+		<div class="flex items-center gap-2 rounded-md bg-success-container px-gutter-lg py-2.5 text-success-container-foreground">
+			<Icon icon="material-symbols:check-circle-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{noticeMessage}</span>
+		</div>
+	{/if}
+
+	{#if form?.errorMessage}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{form.errorMessage}</span>
 		</div>
 	{/if}
 
@@ -313,10 +330,13 @@
 							</Table.Cell>
 
 							<Table.Cell class="px-gutter-lg py-3.5 text-right">
-								<Button href="/" size="sm">
-									<Icon icon="material-symbols:chat-outline" data-icon="inline-start" aria-hidden="true" />
-									Buka Chat
-								</Button>
+								<form method="POST" action="?/openChat" class="inline-flex">
+									<input type="hidden" name="contactId" value={contact.id} />
+									<Button type="submit" size="sm">
+										<Icon icon="material-symbols:chat-outline" data-icon="inline-start" aria-hidden="true" />
+										Buka Chat
+									</Button>
+								</form>
 							</Table.Cell>
 						</Table.Row>
 					{/each}

@@ -27,39 +27,13 @@
 	let isInboxPage = $derived(currentPath === '/');
 	let isAuthRoute = $derived(currentPath === '/auth' || currentPath.startsWith('/auth/'));
 
-	let currentUser = $derived.by<ShellUser>(() => {
-		if (!claims) return DUMMY_CURRENT_USER;
+	let currentUser = $derived<ShellUser>(data.shellUser ?? DUMMY_CURRENT_USER);
 
-		const email = typeof claims.email === 'string' ? claims.email : DUMMY_CURRENT_USER.email;
-		const metadata =
-			claims.user_metadata && typeof claims.user_metadata === 'object'
-				? (claims.user_metadata as Record<string, unknown>)
-				: null;
-		const metaName =
-			(typeof metadata?.full_name === 'string' && metadata.full_name.trim()) ||
-			(typeof metadata?.name === 'string' && metadata.name.trim()) ||
-			'';
-		const fallbackName = email.split('@')[0]?.replace(/[._-]+/g, ' ') || 'Pengguna';
-		const name =
-			metaName ||
-			fallbackName.replace(/\b\w/g, (char) => char.toUpperCase());
-		const initials =
-			name
-				.split(/\s+/)
-				.filter(Boolean)
-				.slice(0, 2)
-				.map((part) => part[0]?.toUpperCase() ?? '')
-				.join('') || 'CB';
-
-		return {
-			name,
-			email,
-			initials,
-			role: 'Anggota Tim',
-			team: 'Workspace',
-			status: 'Online'
-		};
-	});
+	let navItems = $derived(
+		MAIN_NAV_ITEMS.map((item) =>
+			item.id === 'inbox' ? { ...item, unreadCount: data.inboxUnreadTotal } : item
+		)
+	);
 
 	onMount(() => {
 		const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
@@ -90,7 +64,7 @@
 		<div class="flex h-dvh overflow-hidden bg-background text-foreground">
 			<AppSidebar
 				{currentPath}
-				items={MAIN_NAV_ITEMS}
+				items={navItems}
 				settingsItem={SETTINGS_NAV_ITEM}
 				user={currentUser}
 				brandName={APP_BRAND.name}

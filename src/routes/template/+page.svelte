@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -9,15 +11,14 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
-	import {
-		DUMMY_MESSAGE_TEMPLATES,
-		type MessageTemplateItem,
-		type TemplateCategory
-	} from '#lib/data/templates.js';
+	import type { MessageTemplateItem, TemplateCategory } from '#lib/data/templates.js';
+	import type { PageProps } from './$types';
 
-	let templates = $state<MessageTemplateItem[]>(structuredClone(DUMMY_MESSAGE_TEMPLATES));
+	let { data, form }: PageProps = $props();
+
 	let activeTab = $state<'semua' | 'Umum' | 'Pengiriman' | 'Pembayaran'>('semua');
 	let copiedId = $state<string | null>(null);
+	let isSubmitting = $state(false);
 
 	let dialogOpen = $state(false);
 	let editingId = $state<string | null>(null);
@@ -32,6 +33,7 @@
 		{ value: 'Pembayaran', label: 'Pembayaran' }
 	];
 
+	let templates = $derived(data.templates);
 	let generalCount = $derived(templates.filter((t) => t.category === 'Umum').length);
 	let shippingCount = $derived(templates.filter((t) => t.category === 'Pengiriman').length);
 	let paymentCount = $derived(templates.filter((t) => t.category === 'Pembayaran').length);
@@ -60,40 +62,6 @@
 		dialogOpen = true;
 	}
 
-	function handleSaveTemplate(event: SubmitEvent) {
-		event.preventDefault();
-		if (!formTitle.trim() || !formBody.trim()) return;
-
-		const normalizedShortcut = formShortcut.trim().startsWith('/')
-			? formShortcut.trim()
-			: `/${formShortcut.trim() || 'template'}`;
-
-		if (editingId) {
-			const target = templates.find((t) => t.id === editingId);
-			if (target) {
-				target.shortcut = normalizedShortcut;
-				target.title = formTitle.trim();
-				target.category = formCategory;
-				target.body = formBody.trim();
-			}
-		} else {
-			templates = [
-				{
-					id: `tpl-${Date.now()}`,
-					shortcut: normalizedShortcut,
-					title: formTitle.trim(),
-					category: formCategory,
-					body: formBody.trim(),
-					usageCount: 0,
-					tone: formCategory === 'Pembayaran' ? 'brand' : 'success'
-				},
-				...templates
-			];
-		}
-
-		dialogOpen = false;
-	}
-
 	async function handleCopy(item: MessageTemplateItem) {
 		try {
 			await navigator.clipboard.writeText(item.body);
@@ -104,6 +72,14 @@
 		setTimeout(() => {
 			if (copiedId === item.id) copiedId = null;
 		}, 1800);
+
+		const body = new URLSearchParams({ id: item.id });
+		await fetch('?/incrementUsage', {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		});
+		await invalidateAll();
 	}
 </script>
 
@@ -148,6 +124,13 @@
 			Buat Template
 		</Button>
 	</div>
+
+	{#if form?.errorMessage}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{form.errorMessage}</span>
+		</div>
+	{/if}
 
 	<!-- 3-Column Template Cards Grid -->
 	<div class="grid grid-cols-1 items-stretch gap-gutter-lg md:grid-cols-2 lg:grid-cols-3">
@@ -202,11 +185,36 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<form onsubmit={handleSaveTemplate} class="flex flex-col gap-gutter-md">
+		<form
+			method="POST"
+			action="?/save"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					isSubmitting = false;
+					if (result.type === 'success') {
+						dialogOpen = false;
+					}
+					await update();
+				};
+			}}
+			class="flex flex-col gap-gutter-md"
+		>
+			{#if editingId}
+				<input type="hidden" name="id" value={editingId} />
+			{/if}
+			<input type="hidden" name="category" value={formCategory} />
+
 			<div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
 				<div class="flex flex-col gap-1.5">
 					<Label for="tpl-shortcut" class="type-label-md">Shortcut</Label>
-					<Input id="tpl-shortcut" bind:value={formShortcut} placeholder="/salam" required />
+					<Input
+						id="tpl-shortcut"
+						name="shortcut"
+						bind:value={formShortcut}
+						placeholder="/salam"
+						required
+					/>
 				</div>
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Kategori</Label>
@@ -227,17 +235,31 @@
 
 			<div class="flex flex-col gap-1.5">
 				<Label for="tpl-title" class="type-label-md">Judul Template</Label>
-				<Input id="tpl-title" bind:value={formTitle} placeholder="Contoh: Salam Pembuka Pelanggan" required />
+				<Input
+					id="tpl-title"
+					name="title"
+					bind:value={formTitle}
+					placeholder="Contoh: Salam Pembuka Pelanggan"
+					required
+				/>
 			</div>
 
 			<div class="flex flex-col gap-1.5">
 				<Label for="tpl-body" class="type-label-md">Isi Pesan</Label>
-				<Textarea id="tpl-body" bind:value={formBody} placeholder="Tulis isi pesan template..." required />
+				<Textarea
+					id="tpl-body"
+					name="body"
+					bind:value={formBody}
+					placeholder="Tulis isi pesan template..."
+					required
+				/>
 			</div>
 
 			<Dialog.Footer class="pt-2">
-				<Button variant="secondary" onclick={() => (dialogOpen = false)}>Batal</Button>
-				<Button type="submit">Simpan Template</Button>
+				<Button type="button" variant="secondary" onclick={() => (dialogOpen = false)}>Batal</Button>
+				<Button type="submit" disabled={isSubmitting}>
+					{isSubmitting ? 'Menyimpan...' : 'Simpan Template'}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

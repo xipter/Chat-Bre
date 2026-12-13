@@ -1,18 +1,64 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import Icon from '@iconify/svelte';
 	import {
 		ChatRoom,
 		ConversationList,
 		type InboxFilter
 	} from '#lib/components/inbox/index.js';
-	import { DUMMY_CONVERSATIONS, type Conversation } from '#lib/data/inbox.js';
-	import { DUMMY_CURRENT_USER } from '#lib/data/shell.js';
+	import type { Conversation } from '#lib/data/inbox.js';
 	import { cn } from '#lib/utils.js';
+	import type { PageProps } from './$types';
 
-	let conversations = $state<Conversation[]>(structuredClone(DUMMY_CONVERSATIONS));
-	let selectedId = $state<string>(DUMMY_CONVERSATIONS[0].id);
+	let { data }: PageProps = $props();
+
+	let conversations = $state<Conversation[]>([]);
+	let selectedId = $state<string>('');
 	let searchQuery = $state('');
 	let activeFilter = $state<InboxFilter>('semua');
 	let mobileView = $state<'list' | 'chat'>('list');
+
+	$effect(() => {
+		conversations = structuredClone(data.conversations);
+		if (!selectedId || !data.conversations.some((c) => c.id === selectedId)) {
+			selectedId = data.initialSelectedId || data.conversations[0]?.id || '';
+		}
+	});
+
+	onMount(() => {
+		const channel = data.supabase
+			.channel(`inbox-workspace-${data.workspaceId}`)
+			.on(
+				'postgres_changes',
+				{
+					event: '*',
+					schema: 'public',
+					table: 'messages',
+					filter: `workspace_id=eq.${data.workspaceId}`
+				},
+				() => {
+					void invalidateAll();
+				}
+			)
+			.on(
+				'postgres_changes',
+				{
+					event: '*',
+					schema: 'public',
+					table: 'conversations',
+					filter: `workspace_id=eq.${data.workspaceId}`
+				},
+				() => {
+					void invalidateAll();
+				}
+			)
+			.subscribe();
+
+		return () => {
+			void data.supabase.removeChannel(channel);
+		};
+	});
 
 	let filteredConversations = $derived.by(() => {
 		const query = searchQuery.trim().toLowerCase();
@@ -56,12 +102,23 @@
 		return `${hours}:${minutes}`;
 	}
 
+	async function postAction(action: string, payload: Record<string, string>) {
+		const body = new URLSearchParams(payload);
+		await fetch(`?/${action}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/x-www-form-urlencoded' },
+			body: body.toString()
+		});
+		await invalidateAll();
+	}
+
 	function handleSelectConversation(id: string) {
 		selectedId = id;
 		mobileView = 'chat';
 		const target = conversations.find((chat) => chat.id === id);
 		if (target && target.unreadCount > 0) {
 			target.unreadCount = 0;
+			void postAction('markRead', { conversationId: id });
 		}
 	}
 
@@ -71,16 +128,12 @@
 
 		const time = formatCurrentTime();
 		target.messages.push({
-			id: `${target.id}-${Date.now()}`,
+			id: `temp-${Date.now()}`,
 			sender: 'agent',
 			text,
 			time,
 			read: true,
-			agent: {
-				name: DUMMY_CURRENT_USER.name,
-				initials: DUMMY_CURRENT_USER.initials,
-				avatarUrl: DUMMY_CURRENT_USER.avatarUrl
-			}
+			agent: data.currentUser
 		});
 		target.lastMessage = text;
 		target.lastTime = time;
@@ -88,22 +141,39 @@
 		if (target.status === 'menunggu') {
 			target.status = 'aktif';
 		}
+
+		void postAction('sendMessage', {
+			conversationId: target.id,
+			body: text
+		});
 	}
 
 	function handleToggleResolve() {
 		const target = conversations.find((chat) => chat.id === selectedId);
 		if (!target) return;
 
-		target.status = target.status === 'selesai' ? 'aktif' : 'selesai';
-		if (target.status === 'selesai') {
+		const nextStatus = target.status === 'selesai' ? 'aktif' : 'selesai';
+		target.status = nextStatus;
+		if (nextStatus === 'selesai') {
 			target.unreadCount = 0;
 		}
+
+		void postAction('toggleResolve', {
+			conversationId: target.id,
+			nextStatus
+		});
 	}
 
 	function handleReassign(agentName: string) {
 		const target = conversations.find((chat) => chat.id === selectedId);
-		if (!target) return;
-		target.assignee = agentName;
+		const matchedAgent = data.agents.find((agent) => agent.name === agentName);
+		if (!target || !matchedAgent) return;
+
+		target.assignee = matchedAgent.name;
+		void postAction('reassign', {
+			conversationId: target.id,
+			agentId: matchedAgent.id
+		});
 	}
 
 	function handleResetFilter() {
@@ -126,6 +196,9 @@
 	{#if activeConversation}
 		<ChatRoom
 			conversation={activeConversation}
+			agents={data.agents}
+			templates={data.templates}
+			currentUser={data.currentUser}
 			onSendMessage={handleSendMessage}
 			onToggleResolve={handleToggleResolve}
 			onReassign={handleReassign}
@@ -134,5 +207,15 @@
 			}}
 			class={cn('lg:flex', mobileView === 'list' ? 'hidden' : 'flex')}
 		/>
+	{:else}
+		<div class="hidden flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-8 text-center lg:flex">
+			<span class="flex size-12 items-center justify-center rounded-full bg-brand-container text-brand-container-foreground">
+				<Icon icon="material-symbols:inbox-outline" class="size-6" aria-hidden="true" />
+			</span>
+			<p class="type-title-md text-foreground">Belum ada percakapan</p>
+			<p class="type-body-sm max-w-sm text-muted-foreground">
+				Percakapan dari WhatsApp, Instagram, dan Web Chat akan muncul secara real-time di sini.
+			</p>
+		</div>
 	{/if}
 </div>

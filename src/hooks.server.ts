@@ -1,8 +1,13 @@
 import { createServerClient } from '@supabase/ssr';
 import { redirect } from '@sveltejs/kit';
-import { sequence, type Handle } from '@sveltejs/kit/hooks';
+import { sequence, type Handle, type ServerInit } from '@sveltejs/kit/hooks';
+import { ensureInitialBootstrap } from '#lib/server/bootstrap.js';
 import { getSupabasePublicConfig } from '#lib/supabase/config.js';
 import type { Database } from '#lib/types/database.types.js';
+
+export const init: ServerInit = async () => {
+	await ensureInitialBootstrap();
+};
 
 const ENFORCE_AUTH_REDIRECTS = true;
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -10,27 +11,30 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import {
-		AVAILABLE_TEAMS,
-		DUMMY_USERS,
 		roleBadgeVariant,
 		statusBadgeVariant,
 		type UserRole,
 		type WorkspaceUser
 	} from '#lib/data/users.js';
+	import type { PageProps } from './$types';
 
-	let users = $state<WorkspaceUser[]>(structuredClone(DUMMY_USERS));
+	let { data, form }: PageProps = $props();
+
 	let activeTab = $state<'semua' | 'Admin' | 'Supervisor' | 'Agen'>('semua');
+	let isSubmitting = $state(false);
+	let successNotice = $state('');
 
 	let inviteOpen = $state(false);
 	let inviteName = $state('');
 	let inviteEmail = $state('');
+	let invitePassword = $state('');
 	let inviteRole = $state<UserRole>('Agen');
-	let inviteTeam = $state<string>(AVAILABLE_TEAMS[0]);
+	let inviteTeamId = $state('');
 
 	let editOpen = $state(false);
 	let editingUserId = $state<string | null>(null);
 	let editRole = $state<UserRole>('Agen');
-	let editTeam = $state<string>(AVAILABLE_TEAMS[0]);
+	let editTeamId = $state('');
 
 	const roleOptions: { value: UserRole; label: string }[] = [
 		{ value: 'Admin', label: 'Admin' },
@@ -38,7 +42,8 @@
 		{ value: 'Agen', label: 'Agen' }
 	];
 
-	const teamOptions = AVAILABLE_TEAMS.map((team) => ({ value: team, label: team }));
+	let users = $derived(data.users);
+	let teamOptions = $derived(data.teams.map((t) => ({ value: t.id, label: t.name })));
 
 	let adminCount = $derived(users.filter((u) => u.role === 'Admin').length);
 	let supervisorCount = $derived(users.filter((u) => u.role === 'Supervisor').length);
@@ -48,54 +53,34 @@
 	);
 	let editingUser = $derived(users.find((u) => u.id === editingUserId) ?? null);
 
-	function getInitials(name: string): string {
-		return name
-			.trim()
-			.split(/\s+/)
-			.slice(0, 2)
-			.map((p) => p[0]?.toUpperCase() ?? '')
-			.join('');
+	let inviteTeamLabel = $derived(
+		teamOptions.find((t) => t.value === inviteTeamId)?.label ?? 'Pilih Team'
+	);
+	let editTeamLabel = $derived(
+		teamOptions.find((t) => t.value === editTeamId)?.label ?? 'Pilih Team'
+	);
+
+	function showSuccess(message: string) {
+		successNotice = message;
+		setTimeout(() => {
+			if (successNotice === message) successNotice = '';
+		}, 3500);
 	}
 
-	function handleInvite(event: SubmitEvent) {
-		event.preventDefault();
-		if (!inviteName.trim() || !inviteEmail.trim()) return;
-
-		users = [
-			...users,
-			{
-				id: `usr-${Date.now()}`,
-				name: inviteName.trim(),
-				initials: getInitials(inviteName),
-				email: inviteEmail.trim(),
-				role: inviteRole,
-				team: inviteTeam,
-				status: 'Offline'
-			}
-		];
-
+	function openInviteDialog() {
 		inviteName = '';
 		inviteEmail = '';
+		invitePassword = '';
 		inviteRole = 'Agen';
-		inviteTeam = AVAILABLE_TEAMS[0];
-		inviteOpen = false;
+		inviteTeamId = data.teams[0]?.id ?? '';
+		inviteOpen = true;
 	}
 
 	function openEditRole(user: WorkspaceUser) {
 		editingUserId = user.id;
 		editRole = user.role;
-		editTeam = user.team;
+		editTeamId = data.teams.find((t) => t.name === user.team)?.id ?? data.teams[0]?.id ?? '';
 		editOpen = true;
-	}
-
-	function handleSaveRole(event: SubmitEvent) {
-		event.preventDefault();
-		const target = users.find((u) => u.id === editingUserId);
-		if (target) {
-			target.role = editRole;
-			target.team = editTeam;
-		}
-		editOpen = false;
 	}
 </script>
 
@@ -135,11 +120,27 @@
 			</Tabs.Root>
 		</div>
 
-		<Button onclick={() => (inviteOpen = true)} class="type-label-lg">
-			<Icon icon="material-symbols:person-add-outline" data-icon="inline-start" aria-hidden="true" />
-			Undang Pengguna
-		</Button>
+		{#if data.canManageUsers}
+			<Button onclick={openInviteDialog} class="type-label-lg">
+				<Icon icon="material-symbols:person-add-outline" data-icon="inline-start" aria-hidden="true" />
+				Undang Pengguna
+			</Button>
+		{/if}
 	</div>
+
+	{#if successNotice}
+		<div role="status" class="flex items-center gap-2 rounded-md bg-success-container px-gutter-lg py-2.5 text-success-container-foreground">
+			<Icon icon="material-symbols:check-circle-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{successNotice}</span>
+		</div>
+	{/if}
+
+	{#if form?.errorMessage}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{form.errorMessage}</span>
+		</div>
+	{/if}
 
 	<!-- Users Table Card -->
 	<div class="overflow-hidden rounded-lg border border-border bg-card">
@@ -186,9 +187,11 @@
 						</Table.Cell>
 
 						<Table.Cell class="px-gutter-lg py-3.5 text-right">
-							<Button variant="secondary" size="sm" onclick={() => openEditRole(user)}>
-								Atur Peran
-							</Button>
+							{#if data.canManageUsers}
+								<Button variant="secondary" size="sm" onclick={() => openEditRole(user)}>
+									Atur Peran
+								</Button>
+							{/if}
 						</Table.Cell>
 					</Table.Row>
 				{/each}
@@ -203,19 +206,62 @@
 		<Dialog.Header>
 			<Dialog.Title class="type-title-lg">Undang Pengguna Baru</Dialog.Title>
 			<Dialog.Description class="type-body-sm text-muted-foreground">
-				Kirim undangan akses workspace Chat Bre ke anggota tim baru.
+				Tambahkan akun anggota tim baru ke workspace Chat Bre.
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<form onsubmit={handleInvite} class="flex flex-col gap-gutter-md">
+		<form
+			method="POST"
+			action="?/invite"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					isSubmitting = false;
+					if (result.type === 'success') {
+						inviteOpen = false;
+						showSuccess('Akun anggota tim berhasil dibuat dan ditambahkan ke workspace.');
+					}
+					await update();
+				};
+			}}
+			class="flex flex-col gap-gutter-md"
+		>
+			<input type="hidden" name="role" value={inviteRole} />
+			<input type="hidden" name="teamId" value={inviteTeamId} />
+
 			<div class="flex flex-col gap-1.5">
 				<Label for="invite-name" class="type-label-md">Nama Lengkap</Label>
-				<Input id="invite-name" bind:value={inviteName} placeholder="Contoh: Dewi Anggraini" required />
+				<Input
+					id="invite-name"
+					name="name"
+					bind:value={inviteName}
+					placeholder="Contoh: Dewi Anggraini"
+					required
+				/>
 			</div>
 
 			<div class="flex flex-col gap-1.5">
 				<Label for="invite-email" class="type-label-md">Email Kerja</Label>
-				<Input id="invite-email" type="email" bind:value={inviteEmail} placeholder="nama@chatbre.id" required />
+				<Input
+					id="invite-email"
+					name="email"
+					type="email"
+					bind:value={inviteEmail}
+					placeholder="nama@chatbre.id"
+					required
+				/>
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<Label for="invite-password" class="type-label-md">Kata Sandi Awal</Label>
+				<Input
+					id="invite-password"
+					name="password"
+					type="password"
+					bind:value={invitePassword}
+					placeholder="Minimal 8 karakter"
+					required
+				/>
 			</div>
 
 			<div class="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
@@ -237,9 +283,9 @@
 
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Team</Label>
-					<Select.Root type="single" items={teamOptions} bind:value={inviteTeam}>
+					<Select.Root type="single" items={teamOptions} bind:value={inviteTeamId}>
 						<Select.Trigger>
-							<span>{inviteTeam}</span>
+							<span>{inviteTeamLabel}</span>
 						</Select.Trigger>
 						<Select.Content>
 							<Select.Group>
@@ -253,8 +299,10 @@
 			</div>
 
 			<Dialog.Footer class="pt-2">
-				<Button variant="secondary" onclick={() => (inviteOpen = false)}>Batal</Button>
-				<Button type="submit">Kirim Undangan</Button>
+				<Button type="button" variant="secondary" onclick={() => (inviteOpen = false)}>Batal</Button>
+				<Button type="submit" disabled={isSubmitting}>
+					{isSubmitting ? 'Menambahkan...' : 'Tambahkan Pengguna'}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -271,7 +319,26 @@
 		</Dialog.Header>
 
 		{#if editingUser}
-			<form onsubmit={handleSaveRole} class="flex flex-col gap-gutter-md">
+			<form
+				method="POST"
+				action="?/updateRole"
+				use:enhance={() => {
+					isSubmitting = true;
+					return async ({ result, update }) => {
+						isSubmitting = false;
+						if (result.type === 'success') {
+							editOpen = false;
+							showSuccess('Peran dan penempatan tim berhasil diperbarui.');
+						}
+						await update();
+					};
+				}}
+				class="flex flex-col gap-gutter-md"
+			>
+				<input type="hidden" name="userId" value={editingUser.id} />
+				<input type="hidden" name="role" value={editRole} />
+				<input type="hidden" name="teamId" value={editTeamId} />
+
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Peran</Label>
 					<Select.Root type="single" items={roleOptions} bind:value={editRole}>
@@ -290,9 +357,9 @@
 
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Team</Label>
-					<Select.Root type="single" items={teamOptions} bind:value={editTeam}>
+					<Select.Root type="single" items={teamOptions} bind:value={editTeamId}>
 						<Select.Trigger>
-							<span>{editTeam}</span>
+							<span>{editTeamLabel}</span>
 						</Select.Trigger>
 						<Select.Content>
 							<Select.Group>
@@ -305,8 +372,10 @@
 				</div>
 
 				<Dialog.Footer class="pt-2">
-					<Button variant="secondary" onclick={() => (editOpen = false)}>Batal</Button>
-					<Button type="submit">Simpan Perubahan</Button>
+					<Button type="button" variant="secondary" onclick={() => (editOpen = false)}>Batal</Button>
+					<Button type="submit" disabled={isSubmitting}>
+						{isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+					</Button>
 				</Dialog.Footer>
 			</form>
 		{/if}

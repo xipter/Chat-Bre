@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
 	import * as Avatar from '#lib/components/ui/avatar/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -11,10 +12,13 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { cn } from '#lib/utils.js';
-	import { DUMMY_TEAMS, type RoutingMode, type TeamItem } from '#lib/data/teams.js';
+	import type { RoutingMode, TeamItem } from '#lib/data/teams.js';
+	import type { PageProps } from './$types';
 
-	let teams = $state<TeamItem[]>(structuredClone(DUMMY_TEAMS));
+	let { data, form }: PageProps = $props();
+
 	let activeTab = $state<'semua' | 'Round-Robin' | 'Manual'>('semua');
+	let isSubmitting = $state(false);
 
 	let createDialogOpen = $state(false);
 	let newTeamName = $state('');
@@ -30,6 +34,7 @@
 		{ value: 'Manual', label: 'Manual' }
 	];
 
+	let teams = $derived(data.teams);
 	let autoRoutingCount = $derived(teams.filter((t) => t.routing === 'Round-Robin').length);
 	let manualRoutingCount = $derived(teams.filter((t) => t.routing === 'Manual').length);
 	let filteredTeams = $derived(
@@ -49,45 +54,10 @@
 		return team.iconTone === 'brand' ? 'brand' : 'success';
 	}
 
-	function handleCreateTeam(event: SubmitEvent) {
-		event.preventDefault();
-		if (!newTeamName.trim()) return;
-
-		teams = [
-			...teams,
-			{
-				id: `team-${Date.now()}`,
-				name: newTeamName.trim(),
-				description: newTeamDesc.trim() || 'Tim dukungan pelanggan workspace Chat Bre',
-				icon: 'material-symbols:groups-outline',
-				iconTone: 'brand',
-				routing: newTeamRouting,
-				onlineCount: 1,
-				totalAgents: 1,
-				activeChats: 0,
-				members: [{ name: 'Raka Pratama', initials: 'RP' }]
-			}
-		];
-
-		newTeamName = '';
-		newTeamDesc = '';
-		newTeamRouting = 'Round-Robin';
-		createDialogOpen = false;
-	}
-
 	function openManageDialog(team: TeamItem) {
 		managedTeamId = team.id;
 		editRouting = team.routing;
 		manageDialogOpen = true;
-	}
-
-	function handleSaveManage(event: SubmitEvent) {
-		event.preventDefault();
-		const target = teams.find((t) => t.id === managedTeamId);
-		if (target) {
-			target.routing = editRouting;
-		}
-		manageDialogOpen = false;
 	}
 </script>
 
@@ -121,11 +91,20 @@
 			</Tabs.Root>
 		</div>
 
-		<Button onclick={() => (createDialogOpen = true)} class="type-label-lg">
-			<Icon icon="material-symbols:group-add-outline" data-icon="inline-start" aria-hidden="true" />
-			Buat Team
-		</Button>
+		{#if data.canManage}
+			<Button onclick={() => (createDialogOpen = true)} class="type-label-lg">
+				<Icon icon="material-symbols:group-add-outline" data-icon="inline-start" aria-hidden="true" />
+				Buat Team
+			</Button>
+		{/if}
 	</div>
+
+	{#if form?.errorMessage}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{form.errorMessage}</span>
+		</div>
+	{/if}
 
 	<!-- 2-Column Team Cards Grid -->
 	<div class="grid grid-cols-1 items-stretch gap-gutter-lg lg:grid-cols-2">
@@ -171,25 +150,31 @@
 
 				<div class="flex items-center justify-between gap-4 border-t border-border pt-gutter-md">
 					<div class="flex items-center -space-x-2">
-						{#each team.members as member (member.name)}
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<span {...props} class="inline-flex rounded-full ring-2 ring-card">
-											<Avatar.Root class="size-8">
-												<Avatar.Fallback class="type-label-sm">{member.initials}</Avatar.Fallback>
-											</Avatar.Root>
-										</span>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content side="top" sideOffset={6}>
-									<span>{member.name}</span>
-								</Tooltip.Content>
-							</Tooltip.Root>
-						{/each}
+						{#if team.members.length === 0}
+							<span class="type-body-sm text-muted-foreground">Belum ada anggota</span>
+						{:else}
+							{#each team.members as member (member.name)}
+								<Tooltip.Root>
+									<Tooltip.Trigger>
+										{#snippet child({ props })}
+											<span {...props} class="inline-flex rounded-full ring-2 ring-card">
+												<Avatar.Root class="size-8">
+													<Avatar.Fallback class="type-label-sm">{member.initials}</Avatar.Fallback>
+												</Avatar.Root>
+											</span>
+										{/snippet}
+									</Tooltip.Trigger>
+									<Tooltip.Content side="top" sideOffset={6}>
+										<span>{member.name}</span>
+									</Tooltip.Content>
+								</Tooltip.Root>
+							{/each}
+						{/if}
 					</div>
 
-					<Button size="sm" onclick={() => openManageDialog(team)}>Kelola Team</Button>
+					{#if data.canManage}
+						<Button size="sm" onclick={() => openManageDialog(team)}>Kelola Team</Button>
+					{/if}
 				</div>
 			</Card.Root>
 		{/each}
@@ -206,15 +191,45 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<form onsubmit={handleCreateTeam} class="flex flex-col gap-gutter-md">
+		<form
+			method="POST"
+			action="?/create"
+			use:enhance={() => {
+				isSubmitting = true;
+				return async ({ result, update }) => {
+					isSubmitting = false;
+					if (result.type === 'success') {
+						newTeamName = '';
+						newTeamDesc = '';
+						newTeamRouting = 'Round-Robin';
+						createDialogOpen = false;
+					}
+					await update();
+				};
+			}}
+			class="flex flex-col gap-gutter-md"
+		>
+			<input type="hidden" name="routing" value={newTeamRouting} />
+
 			<div class="flex flex-col gap-1.5">
 				<Label for="team-name" class="type-label-md">Nama Team</Label>
-				<Input id="team-name" bind:value={newTeamName} placeholder="Contoh: VIP Concierge" required />
+				<Input
+					id="team-name"
+					name="name"
+					bind:value={newTeamName}
+					placeholder="Contoh: VIP Concierge"
+					required
+				/>
 			</div>
 
 			<div class="flex flex-col gap-1.5">
 				<Label for="team-desc" class="type-label-md">Deskripsi</Label>
-				<Input id="team-desc" bind:value={newTeamDesc} placeholder="Tanggung jawab utama tim..." />
+				<Input
+					id="team-desc"
+					name="description"
+					bind:value={newTeamDesc}
+					placeholder="Tanggung jawab utama tim..."
+				/>
 			</div>
 
 			<div class="flex flex-col gap-1.5">
@@ -234,8 +249,12 @@
 			</div>
 
 			<Dialog.Footer class="pt-2">
-				<Button variant="secondary" onclick={() => (createDialogOpen = false)}>Batal</Button>
-				<Button type="submit">Buat Team</Button>
+				<Button type="button" variant="secondary" onclick={() => (createDialogOpen = false)}>
+					Batal
+				</Button>
+				<Button type="submit" disabled={isSubmitting}>
+					{isSubmitting ? 'Menyimpan...' : 'Buat Team'}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
@@ -252,7 +271,24 @@
 		</Dialog.Header>
 
 		{#if managedTeam}
-			<form onsubmit={handleSaveManage} class="flex flex-col gap-gutter-md">
+			<form
+				method="POST"
+				action="?/updateRouting"
+				use:enhance={() => {
+					isSubmitting = true;
+					return async ({ result, update }) => {
+						isSubmitting = false;
+						if (result.type === 'success') {
+							manageDialogOpen = false;
+						}
+						await update();
+					};
+				}}
+				class="flex flex-col gap-gutter-md"
+			>
+				<input type="hidden" name="teamId" value={managedTeam.id} />
+				<input type="hidden" name="routing" value={editRouting} />
+
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Metode Distribusi</Label>
 					<Select.Root type="single" items={routingOptions} bind:value={editRouting}>
@@ -272,20 +308,28 @@
 				<div class="flex flex-col gap-2">
 					<span class="type-label-md text-foreground">Anggota ({managedTeam.members.length})</span>
 					<div class="flex flex-col gap-1.5">
-						{#each managedTeam.members as member (member.name)}
-							<div class="flex items-center gap-2.5 rounded-md border border-border bg-muted px-3 py-2">
-								<Avatar.Root class="size-7">
-									<Avatar.Fallback class="type-label-sm">{member.initials}</Avatar.Fallback>
-								</Avatar.Root>
-								<span class="type-body-md text-foreground">{member.name}</span>
-							</div>
-						{/each}
+						{#if managedTeam.members.length === 0}
+							<p class="type-body-sm text-muted-foreground">Belum ada agen yang tergabung di tim ini.</p>
+						{:else}
+							{#each managedTeam.members as member (member.name)}
+								<div class="flex items-center gap-2.5 rounded-md border border-border bg-muted px-3 py-2">
+									<Avatar.Root class="size-7">
+										<Avatar.Fallback class="type-label-sm">{member.initials}</Avatar.Fallback>
+									</Avatar.Root>
+									<span class="type-body-md text-foreground">{member.name}</span>
+								</div>
+							{/each}
+						{/if}
 					</div>
 				</div>
 
 				<Dialog.Footer class="pt-2">
-					<Button variant="secondary" onclick={() => (manageDialogOpen = false)}>Batal</Button>
-					<Button type="submit">Simpan Pengaturan</Button>
+					<Button type="button" variant="secondary" onclick={() => (manageDialogOpen = false)}>
+						Batal
+					</Button>
+					<Button type="submit" disabled={isSubmitting}>
+						{isSubmitting ? 'Menyimpan...' : 'Simpan Pengaturan'}
+					</Button>
 				</Dialog.Footer>
 			</form>
 		{/if}

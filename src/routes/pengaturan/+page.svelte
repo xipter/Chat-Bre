@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -13,18 +15,44 @@
 	import { cn } from '#lib/utils.js';
 	import {
 		CHANNEL_PROVIDERS,
-		DUMMY_WORKSPACE_SETTINGS,
 		TIMEZONE_OPTIONS,
 		getChannelProviderMeta,
 		type ChannelProvider,
 		type ChannelProviderMeta,
 		type WorkspaceSettings
 	} from '#lib/data/settings.js';
-	import { AVAILABLE_TEAMS } from '#lib/data/users.js';
+	import type { PageProps } from './$types';
 
-	let settings = $state<WorkspaceSettings>(structuredClone(DUMMY_WORKSPACE_SETTINGS));
+	let { data, form }: PageProps = $props();
+
+	let settings = $state<WorkspaceSettings>({
+		workspaceName: '',
+		timezone: 'Asia/Jakarta',
+		roundRobin: true,
+		afterHoursAutoReply: false,
+		afterHoursSchedule: '',
+		webhookUrl: '',
+		channels: [],
+		odoo: {
+			connected: false,
+			url: '',
+			database: '',
+			username: '',
+			apiKey: '',
+			syncContacts: true,
+			syncSalesOrders: true,
+			lastSync: ''
+		},
+		notifications: []
+	});
+
+	$effect(() => {
+		settings = structuredClone(data.settings);
+	});
+
 	let activeTab = $state<'umum' | 'kanal' | 'notifikasi'>('umum');
 	let savedNotice = $state(false);
+	let isSaving = $state(false);
 	let copiedWebhook = $state(false);
 
 	// Add channel dialog state
@@ -32,17 +60,20 @@
 	let selectedProvider = $state<ChannelProvider>('whatsapp');
 	let newAccountName = $state('');
 	let newIdentifier = $state('');
-	let newAssignedTeam = $state<string>(AVAILABLE_TEAMS[0]);
+	let newAssignedTeamId = $state('');
 
 	// Odoo UI state
 	let showOdooKey = $state(false);
 	let odooTestMessage = $state('');
 
 	const timezoneItems = TIMEZONE_OPTIONS.map((item) => ({ value: item.value, label: item.label }));
-	const teamItems = AVAILABLE_TEAMS.map((team) => ({ value: team, label: team }));
+	let teamItems = $derived(data.teams.map((team) => ({ value: team.id, label: team.name })));
 
 	let selectedTimezoneLabel = $derived(
 		timezoneItems.find((item) => item.value === settings.timezone)?.label ?? settings.timezone
+	);
+	let selectedTeamLabel = $derived(
+		teamItems.find((item) => item.value === newAssignedTeamId)?.label ?? 'Pilih Team'
 	);
 	let activeProviderMeta = $derived(getChannelProviderMeta(selectedProvider));
 
@@ -53,48 +84,83 @@
 		return 'bg-secondary text-foreground';
 	}
 
-	function handleSave() {
+	function triggerSavedNotice() {
 		savedNotice = true;
 		setTimeout(() => {
 			savedNotice = false;
 		}, 2500);
 	}
 
+	async function postSettingsAction(action: string, payload: Record<string, string>) {
+		isSaving = true;
+		try {
+			const body = new URLSearchParams(payload);
+			const res = await fetch(`?/${action}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/x-www-form-urlencoded' },
+				body: body.toString()
+			});
+			if (res.ok) {
+				await invalidateAll();
+				triggerSavedNotice();
+			}
+		} finally {
+			isSaving = false;
+		}
+	}
+
+	async function handleSaveCurrentTab() {
+		if (activeTab === 'umum') {
+			await postSettingsAction('saveGeneral', {
+				workspaceName: settings.workspaceName,
+				timezone: settings.timezone,
+				roundRobin: settings.roundRobin ? '1' : '0',
+				afterHoursAutoReply: settings.afterHoursAutoReply ? '1' : '0'
+			});
+		} else if (activeTab === 'kanal') {
+			await handleSaveOdoo();
+		} else {
+			const payload: Record<string, string> = {};
+			for (const pref of settings.notifications) {
+				payload[pref.id] = pref.enabled ? '1' : '0';
+			}
+			await postSettingsAction('saveNotifications', payload);
+		}
+	}
+
+	async function handleSaveOdoo() {
+		await postSettingsAction('saveOdoo', {
+			connected: settings.odoo.connected ? '1' : '0',
+			url: settings.odoo.url,
+			database: settings.odoo.database,
+			username: settings.odoo.username,
+			syncContacts: settings.odoo.syncContacts ? '1' : '0',
+			syncSalesOrders: settings.odoo.syncSalesOrders ? '1' : '0'
+		});
+	}
+
 	function openAddChannelDialog() {
 		selectedProvider = 'whatsapp';
 		newAccountName = '';
 		newIdentifier = '';
-		newAssignedTeam = AVAILABLE_TEAMS[0];
+		newAssignedTeamId = data.teams[0]?.id ?? '';
 		addChannelOpen = true;
 	}
 
-	function handleAddChannel(event: SubmitEvent) {
-		event.preventDefault();
-		if (!newAccountName.trim() || !newIdentifier.trim()) return;
-
-		settings.channels = [
-			...settings.channels,
-			{
-				id: `ch-${selectedProvider}-${Date.now()}`,
-				provider: selectedProvider,
-				accountName: newAccountName.trim(),
-				identifier: newIdentifier.trim(),
-				assignedTeam: newAssignedTeam,
-				connected: true
-			}
-		];
-
-		addChannelOpen = false;
+	async function handleToggleChannel(channelId: string, connected: boolean) {
+		await postSettingsAction('toggleChannel', {
+			channelId,
+			connected: connected ? '1' : '0'
+		});
 	}
 
-	function handleRemoveChannel(id: string) {
-		settings.channels = settings.channels.filter((ch) => ch.id !== id);
+	async function handleRemoveChannel(channelId: string) {
+		await postSettingsAction('deleteChannel', { channelId });
 	}
 
 	function handleTestOdoo() {
-		settings.odoo.lastSync = 'Baru saja';
 		odooTestMessage = settings.odoo.url.trim()
-			? `Koneksi ke ${settings.odoo.database || 'Odoo'} berhasil diverifikasi.`
+			? `Konfigurasi ${settings.odoo.database || 'Odoo'} (${settings.odoo.url}) siap disimpan.`
 			: 'Masukkan URL server Odoo terlebih dahulu.';
 		setTimeout(() => {
 			odooTestMessage = '';
@@ -137,12 +203,21 @@
 				</Badge>
 			{/if}
 
-			<Button onclick={handleSave} class="type-label-lg">
-				<Icon icon="material-symbols:save-outline" data-icon="inline-start" aria-hidden="true" />
-				Simpan Perubahan
-			</Button>
+			{#if data.canEditWorkspace || activeTab === 'notifikasi'}
+				<Button onclick={handleSaveCurrentTab} disabled={isSaving} class="type-label-lg">
+					<Icon icon="material-symbols:save-outline" data-icon="inline-start" aria-hidden="true" />
+					{isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
+				</Button>
+			{/if}
 		</div>
 	</div>
+
+	{#if form?.errorMessage}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{form.errorMessage}</span>
+		</div>
+	{/if}
 
 	{#if activeTab === 'umum'}
 		<!-- 2-Column Settings Grid -->
@@ -160,12 +235,21 @@
 					<div class="flex flex-col gap-gutter-md">
 						<div class="flex flex-col gap-1.5">
 							<Label for="workspace-name" class="type-label-md">Nama Workspace</Label>
-							<Input id="workspace-name" bind:value={settings.workspaceName} />
+							<Input
+								id="workspace-name"
+								bind:value={settings.workspaceName}
+								disabled={!data.canEditWorkspace}
+							/>
 						</div>
 
 						<div class="flex flex-col gap-1.5">
 							<Label class="type-label-md">Zona Waktu</Label>
-							<Select.Root type="single" items={timezoneItems} bind:value={settings.timezone}>
+							<Select.Root
+								type="single"
+								items={timezoneItems}
+								bind:value={settings.timezone}
+								disabled={!data.canEditWorkspace}
+							>
 								<Select.Trigger>
 									<span>{selectedTimezoneLabel}</span>
 								</Select.Trigger>
@@ -199,6 +283,7 @@
 							</div>
 							<Switch
 								bind:checked={settings.roundRobin}
+								disabled={!data.canEditWorkspace}
 								aria-label="Distribusi otomatis Round-Robin"
 							/>
 						</div>
@@ -212,6 +297,7 @@
 							</div>
 							<Switch
 								bind:checked={settings.afterHoursAutoReply}
+								disabled={!data.canEditWorkspace}
 								aria-label="Balas otomatis di luar jam kerja"
 							/>
 						</div>
@@ -282,10 +368,12 @@
 						</p>
 					</div>
 
-					<Button onclick={openAddChannelDialog} class="type-label-md">
-						<Icon icon="material-symbols:add-circle-outline" data-icon="inline-start" aria-hidden="true" />
-						Tambah Kanal
-					</Button>
+					{#if data.canEditWorkspace}
+						<Button onclick={openAddChannelDialog} class="type-label-md">
+							<Icon icon="material-symbols:add-circle-outline" data-icon="inline-start" aria-hidden="true" />
+							Tambah Kanal
+						</Button>
+					{/if}
 				</div>
 
 				<div class="overflow-hidden rounded-md border border-border">
@@ -352,21 +440,27 @@
 										</Table.Cell>
 
 										<Table.Cell class="px-gutter-lg py-3 text-right">
-											<div class="inline-flex items-center justify-end gap-2.5">
-												<Switch
-													bind:checked={channel.connected}
-													aria-label={`Aktifkan ${channel.accountName}`}
-												/>
-												<Button
-													variant="ghost"
-													size="icon-sm"
-													aria-label={`Hapus ${channel.accountName}`}
-													title={`Hapus ${channel.accountName}`}
-													onclick={() => handleRemoveChannel(channel.id)}
-												>
-													<Icon icon="material-symbols:delete-outline" class="size-4" aria-hidden="true" />
-												</Button>
-											</div>
+											{#if data.canEditWorkspace}
+												<div class="inline-flex items-center justify-end gap-2.5">
+													<Switch
+														checked={channel.connected}
+														onCheckedChange={(checked) => {
+															channel.connected = checked;
+															void handleToggleChannel(channel.id, checked);
+														}}
+														aria-label={`Aktifkan ${channel.accountName}`}
+													/>
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														aria-label={`Hapus ${channel.accountName}`}
+														title={`Hapus ${channel.accountName}`}
+														onclick={() => handleRemoveChannel(channel.id)}
+													>
+														<Icon icon="material-symbols:delete-outline" class="size-4" aria-hidden="true" />
+													</Button>
+												</div>
+											{/if}
 										</Table.Cell>
 									</Table.Row>
 								{/each}
@@ -405,6 +499,7 @@
 								</Badge>
 								<Switch
 									bind:checked={settings.odoo.connected}
+									disabled={!data.canEditWorkspace}
 									aria-label="Aktifkan integrasi Odoo"
 								/>
 							</div>
@@ -417,6 +512,7 @@
 									id="odoo-url"
 									type="url"
 									bind:value={settings.odoo.url}
+									disabled={!data.canEditWorkspace}
 									placeholder="https://erp.perusahaan.id"
 								/>
 							</div>
@@ -426,6 +522,7 @@
 								<Input
 									id="odoo-db"
 									bind:value={settings.odoo.database}
+									disabled={!data.canEditWorkspace}
 									placeholder="odoo_prod"
 									class="type-mono-sm"
 								/>
@@ -437,17 +534,20 @@
 									id="odoo-user"
 									type="email"
 									bind:value={settings.odoo.username}
+									disabled={!data.canEditWorkspace}
 									placeholder="integration@perusahaan.id"
 								/>
 							</div>
 
 							<div class="flex flex-col gap-1.5">
-								<Label for="odoo-key" class="type-label-md">API Key</Label>
+								<Label for="odoo-key" class="type-label-md">API Key (Server Env)</Label>
 								<div class="relative flex items-center">
 									<Input
 										id="odoo-key"
 										type={showOdooKey ? 'text' : 'password'}
 										bind:value={settings.odoo.apiKey}
+										disabled={!data.canEditWorkspace}
+										placeholder="Dikelola via server env/vault"
 										class="type-mono-sm pr-10"
 									/>
 									<button
@@ -471,11 +571,19 @@
 						<div class="flex flex-col gap-2">
 							<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted px-3.5 py-2.5">
 								<span class="type-body-sm text-foreground">Sinkronisasi data kontak pelanggan Odoo</span>
-								<Switch bind:checked={settings.odoo.syncContacts} aria-label="Sinkronisasi kontak Odoo" />
+								<Switch
+									bind:checked={settings.odoo.syncContacts}
+									disabled={!data.canEditWorkspace}
+									aria-label="Sinkronisasi kontak Odoo"
+								/>
 							</div>
 							<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted px-3.5 py-2.5">
 								<span class="type-body-sm text-foreground">Tampilkan kartu pesanan Sales Order di ruang chat</span>
-								<Switch bind:checked={settings.odoo.syncSalesOrders} aria-label="Sinkronisasi pesanan Odoo" />
+								<Switch
+									bind:checked={settings.odoo.syncSalesOrders}
+									disabled={!data.canEditWorkspace}
+									aria-label="Sinkronisasi pesanan Odoo"
+								/>
 							</div>
 						</div>
 
@@ -490,14 +598,16 @@
 							<span class="type-mono-sm text-muted-foreground">
 								Sinkronisasi: {settings.odoo.lastSync}
 							</span>
-							<div class="flex items-center gap-2">
-								<Button variant="secondary" size="sm" onclick={handleTestOdoo}>
-									Uji Koneksi
-								</Button>
-								<Button size="sm" onclick={handleSave}>
-									Simpan Odoo
-								</Button>
-							</div>
+							{#if data.canEditWorkspace}
+								<div class="flex items-center gap-2">
+									<Button variant="secondary" size="sm" onclick={handleTestOdoo}>
+										Uji Koneksi
+									</Button>
+									<Button size="sm" onclick={handleSaveOdoo} disabled={isSaving}>
+										Simpan Odoo
+									</Button>
+								</div>
+							{/if}
 						</div>
 					</Card.Root>
 				</div>
@@ -550,7 +660,7 @@
 			<div class="flex flex-col gap-1">
 				<h2 class="type-title-lg text-foreground">Preferensi Notifikasi</h2>
 				<p class="type-body-sm text-muted-foreground">
-					Pilih jenis peringatan yang diterima oleh tim saat ada aktivitas percakapan baru.
+					Pilih jenis peringatan yang Anda terima saat ada aktivitas percakapan baru.
 				</p>
 			</div>
 
@@ -579,7 +689,25 @@
 			</Dialog.Description>
 		</Dialog.Header>
 
-		<form onsubmit={handleAddChannel} class="flex flex-col gap-gutter-md">
+		<form
+			method="POST"
+			action="?/addChannel"
+			use:enhance={() => {
+				isSaving = true;
+				return async ({ result, update }) => {
+					isSaving = false;
+					if (result.type === 'success') {
+						addChannelOpen = false;
+						triggerSavedNotice();
+					}
+					await update();
+				};
+			}}
+			class="flex flex-col gap-gutter-md"
+		>
+			<input type="hidden" name="provider" value={selectedProvider} />
+			<input type="hidden" name="assignedTeamId" value={newAssignedTeamId} />
+
 			<!-- Provider Selector Grid (WhatsApp, Email, Instagram, Facebook) -->
 			<div class="flex flex-col gap-2">
 				<span class="type-label-md text-foreground">Pilih Jenis Kanal</span>
@@ -621,6 +749,7 @@
 					<Label for="channel-account-name" class="type-label-md">Nama Akun</Label>
 					<Input
 						id="channel-account-name"
+						name="accountName"
 						bind:value={newAccountName}
 						placeholder={`Contoh: ${activeProviderMeta.label} Cabang Bandung`}
 						required
@@ -633,6 +762,7 @@
 					</Label>
 					<Input
 						id="channel-identifier"
+						name="identifier"
 						bind:value={newIdentifier}
 						placeholder={activeProviderMeta.identifierPlaceholder}
 						class={activeProviderMeta.isMono ? 'type-mono-sm' : ''}
@@ -643,9 +773,9 @@
 
 			<div class="flex flex-col gap-1.5">
 				<Label class="type-label-md">Team Tujuan</Label>
-				<Select.Root type="single" items={teamItems} bind:value={newAssignedTeam}>
+				<Select.Root type="single" items={teamItems} bind:value={newAssignedTeamId}>
 					<Select.Trigger>
-						<span>{newAssignedTeam}</span>
+						<span>{selectedTeamLabel}</span>
 					</Select.Trigger>
 					<Select.Content>
 						<Select.Group>
@@ -658,8 +788,12 @@
 			</div>
 
 			<Dialog.Footer class="pt-2">
-				<Button variant="secondary" onclick={() => (addChannelOpen = false)}>Batal</Button>
-				<Button type="submit">Hubungkan {activeProviderMeta.label}</Button>
+				<Button type="button" variant="secondary" onclick={() => (addChannelOpen = false)}>
+					Batal
+				</Button>
+				<Button type="submit" disabled={isSaving}>
+					{isSaving ? 'Menyimpan...' : `Hubungkan ${activeProviderMeta.label}`}
+				</Button>
 			</Dialog.Footer>
 		</form>
 	</Dialog.Content>

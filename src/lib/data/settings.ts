@@ -31,13 +31,6 @@ export interface OdooIntegration {
 	lastSync: string;
 }
 
-export interface NotificationPreference {
-	id: string;
-	title: string;
-	description: string;
-	enabled: boolean;
-}
-
 export interface WorkspaceSettings {
 	workspaceName: string;
 	timezone: string;
@@ -49,20 +42,9 @@ export interface WorkspaceSettings {
 	businessEndTime: string;
 	afterHoursReplyMessage: string;
 	afterHoursReplyCooldownMinutes: number;
-	notificationSchedule: {
-		enabled: boolean;
-		days: number[];
-		startTime: string;
-		endTime: string;
-		timezone: string;
-		inAppEnabled: boolean;
-		notifyOnAssignedIndividual: boolean;
-		notifyOnAssignedTeam: boolean;
-	};
 	webhookUrl: string;
 	channels: ConnectedChannel[];
 	odoo: OdooIntegration;
-	notifications: NotificationPreference[];
 }
 
 export const CHANNEL_PROVIDERS: ChannelProviderMeta[] = [
@@ -130,16 +112,6 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 	afterHoursReplyMessage:
 		'Terima kasih telah menghubungi kami. Tim kami akan segera membalas pada jam kerja berikutnya.',
 	afterHoursReplyCooldownMinutes: 60,
-	notificationSchedule: {
-		enabled: false,
-		days: [1, 2, 3, 4, 5],
-		startTime: '08:00',
-		endTime: '17:00',
-		timezone: 'Asia/Jakarta',
-		inAppEnabled: true,
-		notifyOnAssignedIndividual: true,
-		notifyOnAssignedTeam: true
-	},
 	webhookUrl: 'https://api.chatbre.id/v1/webhooks/incoming',
 	channels: [
 		{
@@ -193,32 +165,6 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 		syncSalesOrders: true,
 		lastSync: 'Hari ini, 10:40 WIB'
 	},
-	notifications: [
-		{
-			id: 'notif-sound',
-			title: 'Suara Pesan Baru',
-			description: 'Putar nada notifikasi saat percakapan baru masuk ke kotak masuk.',
-			enabled: true
-		},
-		{
-			id: 'notif-desktop',
-			title: 'Notifikasi Browser Desktop',
-			description: 'Tampilkan popup notifikasi saat tab Chat Bre berjalan di latar belakang.',
-			enabled: true
-		},
-		{
-			id: 'notif-sla',
-			title: 'Peringatan SLA Menunggu',
-			description: 'Beri peringatan jika pesan pelanggan belum dibalas lebih dari 10 menit.',
-			enabled: true
-		},
-		{
-			id: 'notif-digest',
-			title: 'Ringkasan Harian via Email',
-			description: 'Kirim rekap performa percakapan setiap hari pukul 18:00 WIB.',
-			enabled: false
-		}
-	]
 };
 
 export interface ProfileData {

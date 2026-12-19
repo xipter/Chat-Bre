@@ -65,7 +65,15 @@
 		return path === href || path.startsWith(`${href}/`);
 	}
 
-	let isSettingsActive = $derived(isNavActive(settingsItem.href, currentPath));
+	function isManagementRoute(path: string): boolean {
+		return ['/template', '/team', '/pengguna'].some(
+			(href) => path === href || path.startsWith(`${href}/`)
+		);
+	}
+
+	let isSettingsActive = $derived(
+		isNavActive(settingsItem.href, currentPath) || isManagementRoute(currentPath)
+	);
 	let isProfileActive = $derived(isNavActive('/profile', currentPath));
 
 	function toggleNotifications() {

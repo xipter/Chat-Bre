@@ -46,27 +46,6 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
 		icon: 'material-symbols:contacts-outline',
 		activeIcon: 'material-symbols:contacts'
 	},
-	{
-		id: 'template-pesan',
-		label: 'Template Pesan',
-		href: '/template',
-		icon: 'material-symbols:quick-phrases-outline',
-		activeIcon: 'material-symbols:quick-phrases'
-	},
-	{
-		id: 'team',
-		label: 'Team',
-		href: '/team',
-		icon: 'material-symbols:groups-outline',
-		activeIcon: 'material-symbols:groups'
-	},
-	{
-		id: 'pengguna',
-		label: 'Pengguna',
-		href: '/pengguna',
-		icon: 'material-symbols:manage-accounts-outline',
-		activeIcon: 'material-symbols:manage-accounts'
-	}
 ];
 
 export const SETTINGS_NAV_ITEM: NavItem = {
@@ -85,7 +64,7 @@ export const PAGE_TITLES: Record<string, string> = {
 	'/team': 'Team',
 	'/pengguna': 'Pengguna',
 	'/pengaturan': 'Pengaturan',
-	'/profile': 'Profile',
+	'/profile': 'Profile Saya',
 	'/auth/login': 'Masuk',
 	'/auth/otp': 'Verifikasi OTP',
 	'/auth/forgot-password': 'Lupa Kata Sandi',

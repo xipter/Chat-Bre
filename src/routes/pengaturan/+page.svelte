@@ -2,7 +2,6 @@
 	import Icon from '@iconify/svelte';
 	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { onMount } from 'svelte';
 	import { untrack } from 'svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,6 +14,9 @@
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import TemplateManagement from '#lib/components/settings/management/TemplateManagement.svelte';
+	import TeamManagement from '#lib/components/settings/management/TeamManagement.svelte';
+	import UserManagement from '#lib/components/settings/management/UserManagement.svelte';
 	import { cn } from '#lib/utils.js';
 	import {
 		CHANNEL_PROVIDERS,
@@ -24,9 +26,25 @@
 		type ChannelProviderMeta,
 		type WorkspaceSettings
 	} from '#lib/data/settings.js';
+	import type { MessageTemplateItem } from '#lib/data/templates.js';
+	import type { TeamItem } from '#lib/data/teams.js';
+	import type { WorkspaceUser } from '#lib/data/users.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	type ManagementData = {
+		management?: {
+			templates?: { templates: MessageTemplateItem[] };
+			teams?: { teams: TeamItem[]; canManage: boolean };
+			users?: {
+				users: WorkspaceUser[];
+				teams: { id: string; name: string }[];
+				canManageUsers: boolean;
+				currentUserId: string;
+			};
+		};
+	};
+	let managementData = $derived(data as typeof data & ManagementData);
 	const weekdays = [
 		{ value: 1, label: 'Sen' },
 		{ value: 2, label: 'Sel' },
@@ -43,17 +61,13 @@
 
 	let settings = $state<WorkspaceSettings>(untrack(() => toUiSettings(data.settings)));
 
-	let activeTab = $state<'umum' | 'kanal' | 'notifikasi'>('umum');
+	let activeTab = $state<
+		'umum' | 'kanal' | 'manajemen' | 'template' | 'team' | 'pengguna'
+	>('umum');
 	let savedNotice = $state(false);
 	let isSaving = $state(false);
 	let copiedWebhook = $state(false);
 	let actionError = $state('');
-	let browserPushSupported = $state(false);
-	let serviceWorkerAvailable = $state(false);
-	let browserPushSubscribed = $state(false);
-	let isBrowserPushBusy = $state(false);
-	let browserPushMessage = $state('');
-	let notificationTestMessage = $state('');
 	let simulationMessage = $state('');
 	let simulationError = $state('');
 	let isSimulating = $state(false);
@@ -82,10 +96,6 @@
 		teamItems.find((item) => item.value === newAssignedTeamId)?.label ?? 'Pilih Team'
 	);
 	let activeProviderMeta = $derived(getChannelProviderMeta(selectedProvider));
-	let personalTimezoneLabel = $derived(
-		timezoneItems.find((item) => item.value === settings.notificationSchedule.timezone)?.label ??
-			settings.notificationSchedule.timezone
-	);
 	let simulationChannelItems = $derived(
 		settings.channels
 			.filter((channel) => channel.connected)
@@ -153,24 +163,6 @@
 			});
 		} else if (activeTab === 'kanal') {
 			await handleSaveOdoo();
-		} else {
-			const payload: Record<string, string> = {};
-			for (const pref of settings.notifications) {
-				payload[pref.id] = pref.enabled ? '1' : '0';
-			}
-			payload.inAppEnabled = settings.notificationSchedule.inAppEnabled ? '1' : '0';
-			payload.notifyOnAssignedIndividual = settings.notificationSchedule.notifyOnAssignedIndividual
-				? '1'
-				: '0';
-			payload.notifyOnAssignedTeam = settings.notificationSchedule.notifyOnAssignedTeam ? '1' : '0';
-			payload.scheduleEnabled = settings.notificationSchedule.enabled ? '1' : '0';
-			payload.scheduleDays = [...settings.notificationSchedule.days]
-				.sort((a, b) => a - b)
-				.join(',');
-			payload.scheduleStartTime = settings.notificationSchedule.startTime;
-			payload.scheduleEndTime = settings.notificationSchedule.endTime;
-			payload.scheduleTimezone = settings.notificationSchedule.timezone;
-			await postSettingsAction('saveNotifications', payload);
 		}
 	}
 
@@ -178,17 +170,6 @@
 		return days.includes(day)
 			? days.filter((selectedDay) => selectedDay !== day)
 			: [...days, day].sort((a, b) => a - b);
-	}
-
-	function toApplicationServerKey(value: string): ArrayBuffer {
-		const padding = '='.repeat((4 - (value.length % 4)) % 4);
-		const base64 = `${value.replace(/-/g, '+').replace(/_/g, '/')}${padding}`;
-		const raw = atob(base64);
-		const bytes = new Uint8Array(raw.length);
-		for (let index = 0; index < raw.length; index += 1) {
-			bytes[index] = raw.charCodeAt(index);
-		}
-		return bytes.buffer;
 	}
 
 	async function readApiResponse(response: Response): Promise<Record<string, unknown>> {
@@ -207,135 +188,6 @@
 			);
 		}
 		return payload;
-	}
-
-	onMount(() => {
-		browserPushSupported =
-			'serviceWorker' in navigator &&
-			'PushManager' in window &&
-			'Notification' in window &&
-			Boolean(data.vapidPublicKey);
-
-		if (!browserPushSupported) return;
-		void (async () => {
-			try {
-				const registration = await navigator.serviceWorker.getRegistration();
-				serviceWorkerAvailable = Boolean(registration);
-				if (registration) {
-					browserPushSubscribed = Boolean(await registration.pushManager.getSubscription());
-				}
-			} catch (error) {
-				browserPushMessage =
-					error instanceof Error ? error.message : 'Status notifikasi browser tidak dapat dimuat.';
-			}
-		})();
-	});
-
-	async function enableBrowserPush() {
-		isBrowserPushBusy = true;
-		browserPushMessage = '';
-		try {
-			if (!browserPushSupported || !data.vapidPublicKey) {
-				throw new Error('Notifikasi push tidak didukung atau belum dikonfigurasi pada browser ini.');
-			}
-			const permission = await Notification.requestPermission();
-			if (permission !== 'granted') throw new Error('Izin notifikasi browser tidak diberikan.');
-
-			let registration = await navigator.serviceWorker.getRegistration();
-			if (!registration) {
-				registration = await navigator.serviceWorker.register('/service-worker.js', {
-					type: 'module'
-				});
-			}
-			serviceWorkerAvailable = true;
-			let subscription = await registration.pushManager.getSubscription();
-			const createdSubscription = !subscription;
-			subscription ??= await registration.pushManager.subscribe({
-				userVisibleOnly: true,
-				applicationServerKey: toApplicationServerKey(data.vapidPublicKey)
-			});
-
-			try {
-				await readApiResponse(
-					await fetch('/api/notifications/push-subscription', {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ subscription: subscription.toJSON() })
-					})
-				);
-			} catch (error) {
-				if (createdSubscription) {
-					try {
-						await subscription.unsubscribe();
-					} catch (cleanupError) {
-						const primaryMessage =
-							error instanceof Error ? error.message : 'Gagal menyimpan langganan push.';
-						const cleanupMessage =
-							cleanupError instanceof Error
-								? cleanupError.message
-								: 'gagal membersihkan langganan lokal';
-						throw new Error(`${primaryMessage} Selain itu, ${cleanupMessage}.`);
-					}
-				}
-				throw error;
-			}
-			browserPushSubscribed = true;
-			browserPushMessage = 'Notifikasi browser berhasil diaktifkan pada perangkat ini.';
-		} catch (error) {
-			browserPushMessage =
-				error instanceof Error ? error.message : 'Gagal mengaktifkan notifikasi browser.';
-		} finally {
-			isBrowserPushBusy = false;
-		}
-	}
-
-	async function disableBrowserPush() {
-		isBrowserPushBusy = true;
-		browserPushMessage = '';
-		try {
-			const registration = await navigator.serviceWorker.getRegistration();
-			const subscription = await registration?.pushManager.getSubscription();
-			if (!subscription) {
-				browserPushSubscribed = false;
-				browserPushMessage = 'Tidak ada langganan push pada perangkat ini.';
-				return;
-			}
-			await readApiResponse(
-				await fetch('/api/notifications/push-subscription', {
-					method: 'DELETE',
-					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ endpoint: subscription.endpoint })
-				})
-			);
-			const unsubscribed = await subscription.unsubscribe();
-			if (!unsubscribed) {
-				throw new Error('Langganan server dihapus, tetapi browser tidak dapat menonaktifkannya.');
-			}
-			browserPushSubscribed = false;
-			browserPushMessage = 'Notifikasi browser dinonaktifkan pada perangkat ini.';
-		} catch (error) {
-			browserPushMessage =
-				error instanceof Error ? error.message : 'Gagal menonaktifkan notifikasi browser.';
-		} finally {
-			isBrowserPushBusy = false;
-		}
-	}
-
-	async function sendTestPush() {
-		notificationTestMessage = '';
-		try {
-			await readApiResponse(
-				await fetch('/api/notifications/test', {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body: '{}'
-				})
-			);
-			notificationTestMessage = 'Notifikasi uji berhasil dikirim.';
-		} catch (error) {
-			notificationTestMessage =
-				error instanceof Error ? error.message : 'Gagal mengirim notifikasi uji.';
-		}
 	}
 
 	async function simulateNotification() {
@@ -432,7 +284,10 @@
 				<Tabs.List aria-label="Bagian pengaturan">
 					<Tabs.Trigger value="umum">Umum</Tabs.Trigger>
 					<Tabs.Trigger value="kanal">Kanal &amp; Integrasi</Tabs.Trigger>
-					<Tabs.Trigger value="notifikasi">Notifikasi</Tabs.Trigger>
+					<Tabs.Trigger value="manajemen">Manajemen</Tabs.Trigger>
+					<Tabs.Trigger value="template">Template Pesan</Tabs.Trigger>
+					<Tabs.Trigger value="team">Team</Tabs.Trigger>
+					<Tabs.Trigger value="pengguna">Pengguna</Tabs.Trigger>
 				</Tabs.List>
 			</Tabs.Root>
 		</div>
@@ -445,7 +300,7 @@
 				</Badge>
 			{/if}
 
-			{#if data.canEditWorkspace || activeTab === 'notifikasi'}
+			{#if data.canEditWorkspace && (activeTab === 'umum' || activeTab === 'kanal')}
 				<Tooltip.Root>
 					<Tooltip.Trigger>
 						{#snippet child({ props })}
@@ -995,206 +850,17 @@
 				</div>
 			</div>
 		</div>
-	{:else}
-		<!-- Notifikasi Tab -->
-		<div class="flex max-w-3xl flex-col gap-gutter-md">
-			<Card.Root class="gap-gutter-md p-gutter-lg">
+	{:else if activeTab === 'manajemen'}
+		<!-- Manajemen Tab -->
+		<div class="flex flex-col gap-gutter-md">
+			<div class="flex flex-col gap-gutter-md">
 				<div class="flex flex-col gap-1">
-					<h2 class="type-title-lg text-foreground">Preferensi Notifikasi</h2>
+					<h2 class="type-title-lg text-foreground">Manajemen Workspace</h2>
 					<p class="type-body-sm text-muted-foreground">
-						Pilih jenis peringatan dan jam penerimaan notifikasi untuk akun Anda.
+						Akses alat pengelolaan workspace dan konfigurasi yang relevan untuk tim Anda.
 					</p>
 				</div>
-
-				<div class="flex flex-col gap-gutter-sm">
-					{#each settings.notifications as pref (pref.id)}
-						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
-							<div class="flex flex-col">
-								<span class="type-label-lg text-foreground">{pref.title}</span>
-								<span class="type-body-sm text-muted-foreground">{pref.description}</span>
-							</div>
-							<Switch bind:checked={pref.enabled} aria-label={pref.title} />
-						</div>
-					{/each}
-				</div>
-
-				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
-					<div class="flex items-center justify-between gap-4">
-						<div class="flex flex-col">
-							<span class="type-label-lg text-foreground">Notifikasi dalam aplikasi</span>
-							<span class="type-body-sm text-muted-foreground">
-								Tampilkan banner saat pesan masuk atau percakapan ditugaskan kepada Anda.
-							</span>
-						</div>
-						<Switch
-							bind:checked={settings.notificationSchedule.inAppEnabled}
-							aria-label="Notifikasi dalam aplikasi"
-						/>
-					</div>
-					<div class="flex items-center justify-between gap-4">
-						<div class="flex flex-col">
-							<span class="type-label-md text-foreground">Penugasan langsung</span>
-							<span class="type-body-sm text-muted-foreground">Beri tahu saya saat percakapan ditugaskan kepada saya.</span>
-						</div>
-						<Switch
-							bind:checked={settings.notificationSchedule.notifyOnAssignedIndividual}
-							aria-label="Notifikasi saat ditugaskan langsung"
-						/>
-					</div>
-					<div class="flex items-center justify-between gap-4">
-						<div class="flex flex-col">
-							<span class="type-label-md text-foreground">Penugasan ke team</span>
-							<span class="type-body-sm text-muted-foreground">Beri tahu saya saat percakapan ditugaskan ke team saya.</span>
-						</div>
-						<Switch
-							bind:checked={settings.notificationSchedule.notifyOnAssignedTeam}
-							aria-label="Notifikasi saat ditugaskan ke team"
-						/>
-					</div>
-				</div>
-
-				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
-					<div class="flex items-center justify-between gap-4">
-						<div class="flex flex-col">
-							<span class="type-label-lg text-foreground">Jadwal notifikasi personal</span>
-							<span class="type-body-sm text-muted-foreground">
-								Batasi banner dan suara ke hari serta jam pilihan Anda.
-							</span>
-						</div>
-						<Switch
-							bind:checked={settings.notificationSchedule.enabled}
-							aria-label="Aktifkan jadwal notifikasi personal"
-						/>
-					</div>
-
-					{#if settings.notificationSchedule.enabled}
-						<fieldset class="flex flex-col gap-2">
-							<legend class="type-label-sm text-foreground">Hari aktif</legend>
-							<div class="flex flex-wrap gap-1.5">
-								{#each weekdays as day (day.value)}
-									<button
-										type="button"
-										aria-pressed={settings.notificationSchedule.days.includes(day.value)}
-										aria-label={`${day.label}${settings.notificationSchedule.days.includes(day.value) ? ', aktif' : ', nonaktif'}`}
-										onclick={() =>
-											(settings.notificationSchedule.days = toggleScheduleDay(
-												settings.notificationSchedule.days,
-												day.value
-											))}
-										class={cn(
-											'min-w-9 rounded-md border px-2 py-1 type-label-sm transition-colors',
-											settings.notificationSchedule.days.includes(day.value)
-												? 'border-primary bg-primary text-primary-foreground'
-												: 'border-border bg-muted text-muted-foreground hover:text-foreground'
-										)}
-									>
-										{day.label}
-									</button>
-								{/each}
-							</div>
-						</fieldset>
-
-						<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-							<div class="flex flex-col gap-1.5">
-								<Label for="notification-start-time" class="type-label-sm">Mulai</Label>
-								<Input
-									id="notification-start-time"
-									type="time"
-									bind:value={settings.notificationSchedule.startTime}
-								/>
-							</div>
-							<div class="flex flex-col gap-1.5">
-								<Label for="notification-end-time" class="type-label-sm">Selesai</Label>
-								<Input
-									id="notification-end-time"
-									type="time"
-									bind:value={settings.notificationSchedule.endTime}
-								/>
-							</div>
-							<div class="flex flex-col gap-1.5">
-								<Label class="type-label-sm">Zona waktu</Label>
-								<Select.Root
-									type="single"
-									items={timezoneItems}
-									bind:value={settings.notificationSchedule.timezone}
-								>
-									<Select.Trigger>
-										<span>{personalTimezoneLabel}</span>
-									</Select.Trigger>
-									<Select.Content>
-										<Select.Group>
-											{#each timezoneItems as tz (tz.value)}
-												<Select.Item value={tz.value} label={tz.label} />
-											{/each}
-										</Select.Group>
-									</Select.Content>
-								</Select.Root>
-							</div>
-						</div>
-						<p class="type-body-sm text-muted-foreground">
-							Waktu mulai dan selesai yang sama berarti aktif 24 jam pada hari terpilih. Jadwal lintas tengah malam dihitung dari hari mulai.
-						</p>
-					{/if}
-				</div>
-
-				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
-					<div class="flex flex-wrap items-center justify-between gap-3">
-						<div class="flex min-w-0 flex-col gap-1">
-							<span class="type-label-lg text-foreground">Push browser</span>
-							<span class="type-body-sm text-muted-foreground">
-								Daftarkan browser ini untuk menerima notifikasi ketika aplikasi tidak aktif.
-							</span>
-						</div>
-						{#if browserPushSubscribed}
-							<Button
-								variant="secondary"
-								size="sm"
-								onclick={disableBrowserPush}
-								disabled={isBrowserPushBusy}
-							>
-								{isBrowserPushBusy ? 'Memproses...' : 'Nonaktifkan'}
-							</Button>
-						{:else}
-							<Button
-								size="sm"
-								onclick={enableBrowserPush}
-								disabled={!browserPushSupported || isBrowserPushBusy}
-							>
-								{isBrowserPushBusy ? 'Memproses...' : 'Aktifkan'}
-							</Button>
-						{/if}
-					</div>
-					{#if !data.vapidPublicKey}
-						<p class="type-body-sm text-muted-foreground">Push belum dikonfigurasi oleh administrator.</p>
-					{:else if !browserPushSupported}
-						<p class="type-body-sm text-muted-foreground">Browser ini belum mendukung Web Push.</p>
-					{:else if !serviceWorkerAvailable}
-						<p class="type-body-sm text-muted-foreground">
-							Service worker aplikasi belum aktif; push browser tidak dapat didaftarkan.
-						</p>
-					{/if}
-					{#if browserPushMessage}
-						<p class="type-body-sm text-muted-foreground" role="status" aria-live="polite">
-							{browserPushMessage}
-						</p>
-					{/if}
-					<div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-						<Button
-							variant="secondary"
-							size="sm"
-							onclick={sendTestPush}
-							disabled={!browserPushSubscribed || isBrowserPushBusy}
-						>
-							Kirim notifikasi uji
-						</Button>
-						{#if notificationTestMessage}
-							<span class="type-body-sm text-muted-foreground" role="status" aria-live="polite">
-								{notificationTestMessage}
-							</span>
-						{/if}
-					</div>
-				</div>
-			</Card.Root>
+			</div>
 
 			{#if data.canEditWorkspace}
 				<Card.Root class="gap-gutter-md p-gutter-lg">
@@ -1249,6 +915,25 @@
 				</Card.Root>
 			{/if}
 		</div>
+	{:else if activeTab === 'template'}
+		<TemplateManagement
+			templates={managementData.management?.templates?.templates ?? []}
+			actionBase="/template"
+		/>
+	{:else if activeTab === 'team'}
+		<TeamManagement
+			teams={managementData.management?.teams?.teams ?? []}
+			canManage={managementData.management?.teams?.canManage ?? false}
+			actionBase="/team"
+		/>
+	{:else if activeTab === 'pengguna'}
+		<UserManagement
+			users={managementData.management?.users?.users ?? []}
+			teams={managementData.management?.users?.teams ?? []}
+			canManageUsers={managementData.management?.users?.canManageUsers ?? false}
+			currentUserId={managementData.management?.users?.currentUserId ?? ''}
+			actionBase="/pengguna"
+		/>
 	{/if}
 </div>
 

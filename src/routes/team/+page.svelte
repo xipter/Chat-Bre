@@ -61,11 +61,11 @@
 	}
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
+<div class="flex flex-col gap-gutter-md">
 	<!-- Page Header + Tabs & Action Bar -->
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<div class="flex flex-wrap items-center gap-gutter-lg">
-			<h1 class="type-headline-md text-foreground">Team</h1>
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<div class="flex flex-wrap items-center gap-gutter-sm">
+			<h1 class="type-title-lg text-foreground">Team</h1>
 
 			<Tabs.Root bind:value={activeTab}>
 				<Tabs.List aria-label="Filter team">
@@ -92,10 +92,24 @@
 		</div>
 
 		{#if data.canManage}
-			<Button onclick={() => (createDialogOpen = true)} class="type-label-lg">
-				<Icon icon="material-symbols:group-add-outline" data-icon="inline-start" aria-hidden="true" />
-				Buat Team
-			</Button>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							size="icon"
+							onclick={() => (createDialogOpen = true)}
+							aria-label="Buat Team"
+							title="Buat Team"
+						>
+							<Icon icon="material-symbols:group-add-outline" class="size-[18px]" aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content side="bottom" sideOffset={6}>
+					<span>Buat Team</span>
+				</Tooltip.Content>
+			</Tooltip.Root>
 		{/if}
 	</div>
 
@@ -107,9 +121,9 @@
 	{/if}
 
 	<!-- 2-Column Team Cards Grid -->
-	<div class="grid grid-cols-1 items-stretch gap-gutter-lg lg:grid-cols-2">
+	<div class="grid grid-cols-1 items-stretch gap-gutter-md lg:grid-cols-2">
 		{#each filteredTeams as team (team.id)}
-			<Card.Root class="h-full justify-between gap-gutter-lg p-gutter-xl">
+			<Card.Root class="h-full justify-between gap-gutter-md p-gutter-lg">
 				<div class="flex flex-col gap-gutter-md">
 					<div class="flex items-start justify-between gap-2">
 						<div class="flex items-center gap-gutter-md">
@@ -133,13 +147,13 @@
 					</div>
 
 					<div class="grid grid-cols-2 gap-gutter-md">
-						<div class="rounded-md bg-muted p-3">
+						<div class="rounded-md bg-muted p-2.5">
 							<span class="type-label-sm text-muted-foreground">Anggota Online</span>
 							<p class="type-title-md text-foreground tabular-nums">
 								{team.onlineCount} / {team.totalAgents} Agen
 							</p>
 						</div>
-						<div class="rounded-md bg-muted p-3">
+						<div class="rounded-md bg-muted p-2.5">
 							<span class="type-label-sm text-muted-foreground">Obrolan Aktif</span>
 							<p class="type-title-md text-foreground tabular-nums">
 								{team.activeChats} Percakapan

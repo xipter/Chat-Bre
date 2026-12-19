@@ -65,6 +65,38 @@ bun run --bun check
 bun run --bun check:watch
 ```
 
+## User notifications and working hours
+
+Apply the migration in `supabase/migrations/` to the Supabase project before deploying the app. It adds personal notification preferences, push subscriptions, in-app notifications, working-hour schedules, and round-robin routing state.
+
+Web Push is optional. Generate one VAPID key pair and configure the public key for the browser and the private key only on the server:
+
+```sh
+bunx --bun web-push generate-vapid-keys
+```
+
+Set `PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in the deployment environment. Set `WEBHOOK_INGEST_SECRET` to a random secret of at least 32 characters to enable inbound customer messages; without it, the endpoint remains disabled.
+
+Web Push requires browser notification permission and a secure context. SvelteKit does not bundle the service worker during development, so test push registration and delivery on a production deployment or preview; in-app and realtime notifications can still be tested in development.
+Personal notification quiet hours are disabled by default; when enabled, notifications remain in the in-app inbox outside that schedule while push and sound are withheld.
+
+The inbound endpoint is `POST /api/webhooks/incoming` and expects a bearer token plus a connected channel and a contact identifier:
+
+```json
+{
+  "channelId": 1,
+  "externalMessageId": "provider-message-id",
+  "contact": {
+    "name": "Nama Pelanggan",
+    "externalId": "provider-contact-id",
+    "phone": "+6281100000000"
+  },
+  "message": "Isi pesan pelanggan"
+}
+```
+
+Use the channel ID from the same workspace as the configured webhook integration. `externalMessageId` is recommended so retried provider events are safely deduplicated.
+
 ## Building
 
 To create a production version of your app using the Bun runtime:

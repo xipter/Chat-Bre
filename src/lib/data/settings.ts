@@ -44,6 +44,21 @@ export interface WorkspaceSettings {
 	roundRobin: boolean;
 	afterHoursAutoReply: boolean;
 	afterHoursSchedule: string;
+	businessDays: number[];
+	businessStartTime: string;
+	businessEndTime: string;
+	afterHoursReplyMessage: string;
+	afterHoursReplyCooldownMinutes: number;
+	notificationSchedule: {
+		enabled: boolean;
+		days: number[];
+		startTime: string;
+		endTime: string;
+		timezone: string;
+		inAppEnabled: boolean;
+		notifyOnAssignedIndividual: boolean;
+		notifyOnAssignedTeam: boolean;
+	};
 	webhookUrl: string;
 	channels: ConnectedChannel[];
 	odoo: OdooIntegration;
@@ -109,6 +124,22 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 	roundRobin: true,
 	afterHoursAutoReply: true,
 	afterHoursSchedule: 'Aktif Senin–Jumat pukul 17:00 – 08:00 WIB.',
+	businessDays: [1, 2, 3, 4, 5],
+	businessStartTime: '08:00',
+	businessEndTime: '17:00',
+	afterHoursReplyMessage:
+		'Terima kasih telah menghubungi kami. Tim kami akan segera membalas pada jam kerja berikutnya.',
+	afterHoursReplyCooldownMinutes: 60,
+	notificationSchedule: {
+		enabled: false,
+		days: [1, 2, 3, 4, 5],
+		startTime: '08:00',
+		endTime: '17:00',
+		timezone: 'Asia/Jakarta',
+		inAppEnabled: true,
+		notifyOnAssignedIndividual: true,
+		notifyOnAssignedTeam: true
+	},
 	webhookUrl: 'https://api.chatbre.id/v1/webhooks/incoming',
 	channels: [
 		{

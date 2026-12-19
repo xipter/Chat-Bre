@@ -33,6 +33,13 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
 		unreadCount: 4
 	},
 	{
+		id: 'percakapan',
+		label: 'Percakapan',
+		href: '/percakapan',
+		icon: 'material-symbols:chat-bubble-outline',
+		activeIcon: 'material-symbols:chat-bubble'
+	},
+	{
 		id: 'kontak',
 		label: 'Kontak',
 		href: '/kontak',
@@ -72,6 +79,7 @@ export const SETTINGS_NAV_ITEM: NavItem = {
 
 export const PAGE_TITLES: Record<string, string> = {
 	'/': 'Kotak Masuk',
+	'/percakapan': 'Percakapan',
 	'/kontak': 'Kontak',
 	'/template': 'Template Pesan',
 	'/team': 'Team',

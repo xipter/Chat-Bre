@@ -48,10 +48,30 @@ export const variables = defineEnvVars({
 		description: 'Supabase publishable key (safe for browser usage, protected by RLS).',
 		schema: requireNonEmpty('PUBLIC_SUPABASE_PUBLISHABLE_KEY')
 	},
+	PUBLIC_VAPID_PUBLIC_KEY: {
+		public: true,
+		description: 'Public VAPID key used by browser push subscriptions.',
+		schema: optionalTrimmed
+	},
 	SUPABASE_SECRET_KEY: {
 		public: false,
 		description: 'Supabase privileged secret key (server-only, bypasses RLS).',
 		schema: requireNonEmpty('SUPABASE_SECRET_KEY')
+	},
+	VAPID_PRIVATE_KEY: {
+		public: false,
+		description: 'Private VAPID key used only by the server to send web push notifications.',
+		schema: optionalTrimmed
+	},
+	VAPID_SUBJECT: {
+		public: false,
+		description: 'Contact URI used as the Web Push VAPID subject.',
+		schema: optionalTrimmed
+	},
+	WEBHOOK_INGEST_SECRET: {
+		public: false,
+		description: 'Bearer token required by the inbound customer-message webhook.',
+		schema: optionalTrimmed
 	},
 	ADMIN_EMAIL: {
 		public: false,

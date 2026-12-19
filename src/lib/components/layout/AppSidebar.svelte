@@ -14,6 +14,15 @@
 		type ShellUser
 	} from '#lib/data/shell.js';
 
+	type NotificationItem = {
+		id: number;
+		title: string;
+		body: string;
+		url: string;
+		isRead: boolean;
+		createdAt: string;
+	};
+
 	interface Props {
 		currentPath?: string;
 		items?: NavItem[];
@@ -22,6 +31,11 @@
 		brandName?: string;
 		brandIcon?: string;
 		brandHref?: string;
+		notifications?: NotificationItem[];
+		notificationUnreadCount?: number;
+		notificationError?: string;
+		onNotificationsOpen?: () => void | Promise<void>;
+		onNotificationSelect?: (notification: NotificationItem) => void | Promise<void>;
 		class?: string;
 	}
 
@@ -33,10 +47,16 @@
 		brandName = APP_BRAND.name,
 		brandIcon = APP_BRAND.logoIcon,
 		brandHref = APP_BRAND.homeHref,
+		notifications = [],
+		notificationUnreadCount = 0,
+		notificationError = '',
+		onNotificationsOpen,
+		onNotificationSelect,
 		class: className
 	}: Props = $props();
 
 	let isDark = $derived(mode.current === 'dark');
+	let notificationsOpen = $state(false);
 
 	function isNavActive(href: string, path: string): boolean {
 		if (href === '/') {
@@ -47,16 +67,26 @@
 
 	let isSettingsActive = $derived(isNavActive(settingsItem.href, currentPath));
 	let isProfileActive = $derived(isNavActive('/profile', currentPath));
+
+	function toggleNotifications() {
+		notificationsOpen = !notificationsOpen;
+		if (notificationsOpen) void onNotificationsOpen?.();
+	}
+
+	function selectNotification(notification: NotificationItem) {
+		notificationsOpen = false;
+		void onNotificationSelect?.(notification);
+	}
 </script>
 
 <aside
 	aria-label="Navigasi Utama"
 	class={cn(
-		'no-scrollbar flex h-full w-16 shrink-0 flex-col items-center justify-between gap-gutter-lg overflow-y-auto bg-sidebar px-1.5 py-gutter-md',
+		'no-scrollbar flex h-full w-14 shrink-0 flex-col items-center justify-between gap-gutter-lg overflow-y-auto bg-sidebar px-1.5 py-gutter-md',
 		className
 	)}
 >
-	<div class="flex flex-col items-center gap-gutter-xl">
+	<div class="flex flex-col items-center gap-gutter-lg">
 		<!-- App Logo -->
 		<Tooltip.Root>
 			<Tooltip.Trigger>
@@ -77,7 +107,7 @@
 		</Tooltip.Root>
 
 		<!-- Main Navigation Rail -->
-		<nav aria-label="Menu Utama" class="flex flex-col items-center gap-gutter-sm">
+		<nav aria-label="Menu Utama" class="flex flex-col items-center gap-1">
 			{#each items as item (item.id)}
 				{@const active = isNavActive(item.href, currentPath)}
 				{@const hasUnread = (item.unreadCount ?? 0) > 0}
@@ -92,7 +122,7 @@
 									? `${item.label} (${item.unreadCount} belum dibaca)`
 									: item.label}
 								class={cn(
-									'group relative flex size-11 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
+									'group relative flex size-10 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
 									active
 										? 'border-sidebar-active-border bg-sidebar-active text-sidebar-active-foreground'
 										: 'border-transparent bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
@@ -100,7 +130,7 @@
 							>
 								<Icon
 									icon={active ? item.activeIcon : item.icon}
-									class="size-[18px]"
+									class="size-4"
 									aria-hidden="true"
 								/>
 								{#if hasUnread}
@@ -136,7 +166,108 @@
 	</div>
 
 	<!-- Footer Sidebar: Theme Toggle, Settings & Profile -->
-	<div class="flex flex-col items-center gap-gutter-sm">
+	<div class="flex flex-col items-center gap-1">
+		<div class="relative">
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<button
+							{...props}
+							type="button"
+							aria-label={notificationUnreadCount > 0
+								? `Notifikasi, ${notificationUnreadCount} belum dibaca`
+								: 'Notifikasi'}
+							aria-expanded={notificationsOpen}
+							aria-controls="notification-popover"
+							onclick={toggleNotifications}
+							class="relative inline-flex size-9 items-center justify-center rounded-full border border-transparent text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+						>
+							<Icon icon="material-symbols:notifications-outline" class="size-4" aria-hidden="true" />
+							{#if notificationUnreadCount > 0}
+								<span
+									aria-hidden="true"
+									class="absolute -right-1 -top-1 inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[9px] leading-none font-semibold text-destructive-foreground ring-2 ring-sidebar tabular-nums"
+								>
+									{notificationUnreadCount}
+								</span>
+							{/if}
+						</button>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content side="right" sideOffset={8}>
+					<span>
+						{notificationUnreadCount > 0
+							? `Notifikasi (${notificationUnreadCount} belum dibaca)`
+							: 'Notifikasi'}
+					</span>
+				</Tooltip.Content>
+			</Tooltip.Root>
+
+			{#if notificationsOpen}
+				<section
+					id="notification-popover"
+					aria-label="Notifikasi"
+					class="fixed bottom-4 left-[4.25rem] z-50 flex max-h-[min(70dvh,34rem)] w-[min(22rem,calc(100vw-5rem))] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-xl"
+				>
+					<header class="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+						<div class="flex min-w-0 flex-col">
+							<span class="type-title-md">Notifikasi</span>
+							<span class="type-body-sm text-muted-foreground">
+								{notificationUnreadCount} belum dibaca
+							</span>
+						</div>
+						<button
+							type="button"
+							class="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+							aria-label="Tutup notifikasi"
+							onclick={() => (notificationsOpen = false)}
+						>
+							<Icon icon="material-symbols:close" class="size-4" aria-hidden="true" />
+						</button>
+					</header>
+
+					{#if notificationError}
+						<p class="border-b border-destructive/20 bg-destructive-container px-4 py-2 type-body-sm text-destructive-container-foreground" role="alert">
+							{notificationError}
+						</p>
+					{/if}
+
+					{#if notifications.length > 0}
+						<ul class="min-h-0 overflow-y-auto p-1.5">
+							{#each notifications as notification (notification.id)}
+								<li>
+									<button
+										type="button"
+										aria-label={`${notification.title}, ${notification.isRead ? 'sudah dibaca' : 'belum dibaca'}`}
+										class="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted"
+										onclick={() => selectNotification(notification)}
+									>
+										<span
+											class={cn(
+												'mt-1.5 size-2 shrink-0 rounded-full',
+												notification.isRead ? 'bg-transparent' : 'bg-brand'
+											)}
+											aria-hidden="true"
+										></span>
+										<span class="flex min-w-0 flex-col gap-0.5">
+											<span class="type-label-md line-clamp-1">{notification.title}</span>
+											<span class="type-body-sm line-clamp-2 text-muted-foreground">
+												{notification.body}
+											</span>
+										</span>
+									</button>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-4 py-8 text-center type-body-sm text-muted-foreground">
+							Belum ada notifikasi.
+						</p>
+					{/if}
+				</section>
+			{/if}
+		</div>
+
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}
@@ -151,7 +282,7 @@
 					>
 						<span
 							class={cn(
-								'inline-flex size-8 items-center justify-center rounded-full transition-colors duration-state-change',
+								'inline-flex size-7 items-center justify-center rounded-full transition-colors duration-state-change',
 								isDark
 									? 'bg-surface-container-highest text-foreground'
 									: 'bg-transparent text-muted-foreground'
@@ -161,13 +292,13 @@
 								icon={isDark
 									? 'material-symbols:dark-mode'
 									: 'material-symbols:dark-mode-outline'}
-								class="size-[15px]"
+								class="size-3.5"
 								aria-hidden="true"
 							/>
 						</span>
 						<span
 							class={cn(
-								'inline-flex size-8 items-center justify-center rounded-full transition-colors duration-state-change',
+								'inline-flex size-7 items-center justify-center rounded-full transition-colors duration-state-change',
 								!isDark
 									? 'bg-surface-container-highest text-foreground'
 									: 'bg-transparent text-muted-foreground'
@@ -177,7 +308,7 @@
 								icon={!isDark
 									? 'material-symbols:light-mode'
 									: 'material-symbols:light-mode-outline'}
-								class="size-[15px]"
+								class="size-3.5"
 								aria-hidden="true"
 							/>
 						</span>
@@ -198,7 +329,7 @@
 						aria-current={isSettingsActive ? 'page' : undefined}
 						aria-label={settingsItem.label}
 						class={cn(
-							'flex size-10 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
+							'flex size-9 items-center justify-center rounded-full border transition-colors duration-state-change ease-state-change',
 							isSettingsActive
 								? 'border-sidebar-active-border bg-sidebar-active text-sidebar-active-foreground'
 								: 'border-transparent bg-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
@@ -206,7 +337,7 @@
 					>
 						<Icon
 							icon={isSettingsActive ? settingsItem.activeIcon : settingsItem.icon}
-							class="size-[18px]"
+							class="size-4"
 							aria-hidden="true"
 						/>
 					</a>
@@ -223,7 +354,7 @@
 				title={`${user.name} — ${user.role}`}
 				aria-label={`Menu profil ${user.name}`}
 				class={cn(
-					'relative inline-flex size-10 cursor-pointer items-center justify-center rounded-full border bg-surface-container-lowest transition-colors duration-state-change ease-state-change',
+					'relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-surface-container-lowest transition-colors duration-state-change ease-state-change',
 					isProfileActive
 						? 'border-brand/55 ring-2 ring-brand/20'
 						: 'border-sidebar-border hover:border-outline'

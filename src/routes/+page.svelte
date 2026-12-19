@@ -5,9 +5,17 @@
 	import {
 		ChatRoom,
 		ConversationList,
-		type InboxFilter
+		ConversationDetailsPanel,
+		type InboxFilter,
+		type ReassignTarget,
+		type SendMessageOptions
 	} from '#lib/components/inbox/index.js';
 	import type { Conversation } from '#lib/data/inbox.js';
+	import {
+		applyOptimisticReassign,
+		applyOptimisticSend,
+		postConversationAction
+	} from '#lib/utils/conversation-actions.js';
 	import { cn } from '#lib/utils.js';
 	import type { PageProps } from './$types';
 
@@ -18,6 +26,7 @@
 	let searchQuery = $state('');
 	let activeFilter = $state<InboxFilter>('semua');
 	let mobileView = $state<'list' | 'chat'>('list');
+	let showContactDetails = $state(false);
 
 	$effect(() => {
 		conversations = structuredClone(data.conversations);
@@ -68,6 +77,8 @@
 			if (
 				(activeFilter === 'WhatsApp' ||
 					activeFilter === 'Instagram' ||
+					activeFilter === 'Email' ||
+					activeFilter === 'Facebook' ||
 					activeFilter === 'Web Chat') &&
 				chat.channel !== activeFilter
 			) {
@@ -86,6 +97,7 @@
 				chat.name.toLowerCase().includes(query) ||
 				chat.lastMessage.toLowerCase().includes(query) ||
 				chat.channel.toLowerCase().includes(query) ||
+				(chat.channelAccountName ?? '').toLowerCase().includes(query) ||
 				chat.phone.toLowerCase().includes(query)
 			);
 		});
@@ -95,57 +107,23 @@
 		conversations.find((chat) => chat.id === selectedId) ?? conversations[0]
 	);
 
-	function formatCurrentTime(): string {
-		const now = new Date();
-		const hours = String(now.getHours()).padStart(2, '0');
-		const minutes = String(now.getMinutes()).padStart(2, '0');
-		return `${hours}:${minutes}`;
-	}
-
-	async function postAction(action: string, payload: Record<string, string>) {
-		const body = new URLSearchParams(payload);
-		await fetch(`?/${action}`, {
-			method: 'POST',
-			headers: { 'content-type': 'application/x-www-form-urlencoded' },
-			body: body.toString()
-		});
-		await invalidateAll();
-	}
-
 	function handleSelectConversation(id: string) {
 		selectedId = id;
 		mobileView = 'chat';
 		const target = conversations.find((chat) => chat.id === id);
-		if (target && target.unreadCount > 0) {
+		if (target && (target.unreadCount > 0 || (target.unreadMentionCount ?? 0) > 0)) {
 			target.unreadCount = 0;
-			void postAction('markRead', { conversationId: id });
+			target.unreadMentionCount = 0;
+			void postConversationAction('markRead', { conversationId: id });
 		}
 	}
 
-	function handleSendMessage(text: string) {
+	function handleSendMessage(text: string, options?: SendMessageOptions) {
 		const target = conversations.find((chat) => chat.id === selectedId);
 		if (!target) return;
 
-		const time = formatCurrentTime();
-		target.messages.push({
-			id: `temp-${Date.now()}`,
-			sender: 'agent',
-			text,
-			time,
-			read: true,
-			agent: data.currentUser
-		});
-		target.lastMessage = text;
-		target.lastTime = time;
-		target.unreadCount = 0;
-		if (target.status === 'menunggu') {
-			target.status = 'aktif';
-		}
-
-		void postAction('sendMessage', {
-			conversationId: target.id,
-			body: text
-		});
+		const payload = applyOptimisticSend(target, text, data.currentUser, options);
+		void postConversationAction('sendMessage', payload);
 	}
 
 	function handleToggleResolve() {
@@ -158,22 +136,18 @@
 			target.unreadCount = 0;
 		}
 
-		void postAction('toggleResolve', {
+		void postConversationAction('toggleResolve', {
 			conversationId: target.id,
 			nextStatus
 		});
 	}
 
-	function handleReassign(agentName: string) {
+	function handleReassign(reassignTarget: ReassignTarget) {
 		const target = conversations.find((chat) => chat.id === selectedId);
-		const matchedAgent = data.agents.find((agent) => agent.name === agentName);
-		if (!target || !matchedAgent) return;
+		if (!target) return;
 
-		target.assignee = matchedAgent.name;
-		void postAction('reassign', {
-			conversationId: target.id,
-			agentId: matchedAgent.id
-		});
+		const payload = applyOptimisticReassign(target, reassignTarget);
+		void postConversationAction('reassign', payload);
 	}
 
 	function handleResetFilter() {
@@ -182,7 +156,14 @@
 	}
 </script>
 
-<div class="grid h-full min-h-0 flex-1 grid-cols-1 gap-gutter-md lg:grid-cols-[minmax(260px,4fr)_11fr]">
+<div
+	class={cn(
+		'grid h-full min-h-0 flex-1 grid-cols-1 gap-gutter-md lg:grid-cols-[minmax(260px,4fr)_11fr]',
+		showContactDetails
+			? 'xl:grid-cols-[minmax(260px,4fr)_11fr_260px]'
+			: 'xl:grid-cols-[minmax(260px,4fr)_11fr]'
+	)}
+>
 	<ConversationList
 		conversations={filteredConversations}
 		{selectedId}
@@ -197,11 +178,14 @@
 		<ChatRoom
 			conversation={activeConversation}
 			agents={data.agents}
+			teams={data.teams}
 			templates={data.templates}
 			currentUser={data.currentUser}
 			onSendMessage={handleSendMessage}
 			onToggleResolve={handleToggleResolve}
 			onReassign={handleReassign}
+			{showContactDetails}
+			onToggleContactDetails={() => (showContactDetails = !showContactDetails)}
 			onBack={() => {
 				mobileView = 'list';
 			}}
@@ -214,8 +198,16 @@
 			</span>
 			<p class="type-title-md text-foreground">Belum ada percakapan</p>
 			<p class="type-body-sm max-w-sm text-muted-foreground">
-				Percakapan dari WhatsApp, Instagram, dan Web Chat akan muncul secara real-time di sini.
+				Percakapan dari WhatsApp, Instagram, Email, Facebook, dan Web Chat akan muncul secara real-time di sini.
 			</p>
 		</div>
 	{/if}
+
+	<ConversationDetailsPanel
+		conversation={activeConversation}
+		agents={data.agents}
+		teams={data.teams}
+		templates={data.templates}
+		class={cn('hidden min-w-0', showContactDetails && 'xl:flex')}
+	/>
 </div>

@@ -10,6 +10,7 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { segmentBadgeVariant, type ContactSegment } from '#lib/data/contacts.js';
 	import { channelBadgeVariant, type ChatChannel } from '#lib/data/inbox.js';
 	import type { PageProps } from './$types';
@@ -68,11 +69,11 @@
 	}
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
+<div class="flex flex-col gap-gutter-md">
 	<!-- Page Header + Filter Tabs & Action Bar -->
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<div class="flex flex-wrap items-center gap-gutter-lg">
-			<h1 class="type-headline-md text-foreground">Kontak</h1>
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<div class="flex flex-wrap items-center gap-gutter-sm">
+			<h1 class="type-title-lg text-foreground">Kontak</h1>
 
 			<Tabs.Root bind:value={activeTab}>
 				<Tabs.List aria-label="Filter kontak">
@@ -121,14 +122,28 @@
 			</label>
 
 			<Dialog.Root bind:open={addDialogOpen}>
-				<Dialog.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} class="type-label-lg">
-							<Icon icon="material-symbols:person-add-outline" data-icon="inline-start" aria-hidden="true" />
-							Tambah Kontak
-						</Button>
-					{/snippet}
-				</Dialog.Trigger>
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props: tooltipProps })}
+							<Dialog.Trigger>
+								{#snippet child({ props: dialogProps })}
+									<Button
+										{...tooltipProps}
+										{...dialogProps}
+										size="icon"
+										aria-label="Tambah Kontak"
+										title="Tambah Kontak"
+									>
+										<Icon icon="material-symbols:person-add-outline" class="size-[18px]" aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Dialog.Trigger>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content side="bottom" sideOffset={6}>
+						<span>Tambah Kontak</span>
+					</Tooltip.Content>
+				</Tooltip.Root>
 
 				<Dialog.Content>
 					<Dialog.Header>
@@ -275,12 +290,12 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row class="border-b border-border bg-muted hover:bg-muted">
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Pelanggan</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Telepon &amp; Email</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Kanal</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Segmen</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Interaksi Terakhir</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-right text-muted-foreground">Aksi</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Pelanggan</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Telepon &amp; Email</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Kanal</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Segmen</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Interaksi Terakhir</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-right text-muted-foreground">Aksi</Table.Head>
 				</Table.Row>
 			</Table.Header>
 
@@ -294,7 +309,7 @@
 				{:else}
 					{#each filteredContacts as contact (contact.id)}
 						<Table.Row class="border-b border-border transition-colors duration-state-change hover:bg-muted">
-							<Table.Cell class="px-gutter-lg py-3.5">
+							<Table.Cell class="px-gutter-lg py-2.5">
 								<div class="flex items-center gap-gutter-md">
 									<Avatar.Root class="size-10 shrink-0">
 										<Avatar.Fallback class="type-label-md">{contact.initials}</Avatar.Fallback>
@@ -306,30 +321,30 @@
 								</div>
 							</Table.Cell>
 
-							<Table.Cell class="px-gutter-lg py-3.5">
+							<Table.Cell class="px-gutter-lg py-2.5">
 								<div class="flex flex-col">
 									<span class="type-mono-sm text-foreground">{contact.phone}</span>
 									<span class="type-body-sm text-muted-foreground">{contact.email}</span>
 								</div>
 							</Table.Cell>
 
-							<Table.Cell class="px-gutter-lg py-3.5">
+							<Table.Cell class="px-gutter-lg py-2.5">
 								<Badge variant={channelBadgeVariant(contact.channel)} class="px-2.5 py-1">
 									{contact.channel}
 								</Badge>
 							</Table.Cell>
 
-							<Table.Cell class="px-gutter-lg py-3.5">
+							<Table.Cell class="px-gutter-lg py-2.5">
 								<Badge variant={segmentBadgeVariant(contact.segment)} class="px-2.5 py-1">
 									{contact.segment}
 								</Badge>
 							</Table.Cell>
 
-							<Table.Cell class="px-gutter-lg py-3.5">
+							<Table.Cell class="px-gutter-lg py-2.5">
 								<span class="type-mono-sm text-muted-foreground">{contact.lastInteraction}</span>
 							</Table.Cell>
 
-							<Table.Cell class="px-gutter-lg py-3.5 text-right">
+							<Table.Cell class="px-gutter-lg py-2.5 text-right">
 								<form method="POST" action="?/openChat" class="inline-flex">
 									<input type="hidden" name="contactId" value={contact.id} />
 									<Button type="submit" size="sm">

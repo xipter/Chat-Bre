@@ -70,6 +70,9 @@ export async function requireWorkspaceContext(
 ): Promise<ActiveWorkspaceContext> {
 	const ctx = await getActiveWorkspaceContext(locals);
 	if (!ctx) {
+		if (locals.claims) {
+			await locals.supabase.auth.signOut();
+		}
 		redirect(303, '/auth/login');
 	}
 	return ctx;
@@ -90,12 +93,18 @@ export function isWorkspaceManager(role: WorkspaceRoleDb): boolean {
 export function dbChannelToUi(channel: string): ChatChannel {
 	if (channel === 'whatsapp') return 'WhatsApp';
 	if (channel === 'instagram') return 'Instagram';
+	if (channel === 'email') return 'Email';
+	if (channel === 'facebook') return 'Facebook';
 	return 'Web Chat';
 }
 
-export function uiChannelToDb(channel: string): 'whatsapp' | 'instagram' | 'web_chat' {
+export function uiChannelToDb(
+	channel: string
+): 'whatsapp' | 'instagram' | 'email' | 'facebook' | 'web_chat' {
 	if (channel === 'WhatsApp') return 'whatsapp';
 	if (channel === 'Instagram') return 'instagram';
+	if (channel === 'Email') return 'email';
+	if (channel === 'Facebook') return 'facebook';
 	return 'web_chat';
 }
 

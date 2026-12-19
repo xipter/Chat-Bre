@@ -1,5 +1,12 @@
-export type ChatChannel = 'WhatsApp' | 'Instagram' | 'Web Chat';
+export type ChatChannel = 'WhatsApp' | 'Instagram' | 'Email' | 'Facebook' | 'Web Chat';
 export type ChatStatus = 'aktif' | 'menunggu' | 'selesai';
+
+export type ConversationScope =
+	| { kind: 'all' }
+	| { kind: 'mentioned' }
+	| { kind: 'unassigned' }
+	| { kind: 'team'; teamId: string }
+	| { kind: 'channel'; channelId: string };
 
 export interface OrderContextCard {
 	title: string;
@@ -19,6 +26,7 @@ export interface ChatMessage {
 	text: string;
 	time: string;
 	read?: boolean;
+	isInternal?: boolean;
 	agent?: MessageAgent;
 	orderContext?: OrderContextCard;
 }
@@ -31,13 +39,38 @@ export interface Conversation {
 	online: boolean;
 	phone: string;
 	assignee: string;
+	assignedAgentId?: string | null;
+	assignedTeamId?: string | null;
+	assignedTeamName?: string;
+	channelId?: string | null;
+	channelAccountName?: string;
+	channelIdentifier?: string;
 	channel: ChatChannel;
 	status: ChatStatus;
 	unreadCount: number;
+	isMentionedToMe?: boolean;
+	unreadMentionCount?: number;
 	lastMessage: string;
 	lastTime: string;
 	dateLabel: string;
 	messages: ChatMessage[];
+}
+
+export interface ConversationTeamFilterItem {
+	id: string;
+	name: string;
+	icon: string;
+	iconTone: 'success' | 'brand' | 'warning' | 'muted';
+	activeCount: number;
+}
+
+export interface ConversationChannelFilterItem {
+	id: string;
+	provider: 'whatsapp' | 'email' | 'instagram' | 'facebook' | 'web_chat';
+	accountName: string;
+	identifier: string;
+	connected: boolean;
+	activeCount: number;
 }
 
 export interface QuickTemplate {
@@ -275,8 +308,54 @@ export const DUMMY_CONVERSATIONS: Conversation[] = [
 	}
 ];
 
-export function channelBadgeVariant(channel: ChatChannel): 'success' | 'brand' | 'muted' {
+export function channelBadgeVariant(
+	channel: ChatChannel
+): 'success' | 'brand' | 'warning' | 'secondary' | 'muted' {
 	if (channel === 'WhatsApp') return 'success';
 	if (channel === 'Instagram') return 'brand';
+	if (channel === 'Email') return 'warning';
+	if (channel === 'Facebook') return 'secondary';
 	return 'muted';
+}
+
+export function matchesConversationScope(
+	conversation: Conversation,
+	scope: ConversationScope
+): boolean {
+	if (scope.kind === 'all') return true;
+	if (scope.kind === 'mentioned') return Boolean(conversation.isMentionedToMe);
+	if (scope.kind === 'unassigned') {
+		return !conversation.assignedAgentId && conversation.status !== 'selesai';
+	}
+	if (scope.kind === 'team') {
+		return conversation.assignedTeamId === scope.teamId;
+	}
+	if (scope.kind === 'channel') {
+		return conversation.channelId === scope.channelId;
+	}
+	return true;
+}
+
+/**
+ * Extracts mentioned workspace agent IDs from internal note text matching `@Full Name`.
+ */
+export function extractMentionedAgentIds(
+	text: string,
+	agents: Pick<InboxAgent, 'id' | 'name'>[]
+): string[] {
+	let remaining = text.toLowerCase();
+	const matchedIds = new Set<string>();
+
+	const sorted = [...agents].sort((a, b) => b.name.length - a.name.length);
+	for (const agent of sorted) {
+		const name = agent.name.trim().toLowerCase();
+		if (!name) continue;
+		const token = `@${name}`;
+		if (remaining.includes(token)) {
+			matchedIds.add(agent.id);
+			remaining = remaining.replaceAll(token, '');
+		}
+	}
+
+	return [...matchedIds];
 }

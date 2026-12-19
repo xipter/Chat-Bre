@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
-	import { enhance } from '$app/forms';
+	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -12,6 +14,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { cn } from '#lib/utils.js';
 	import {
 		CHANNEL_PROVIDERS,
@@ -24,36 +27,39 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	const weekdays = [
+		{ value: 1, label: 'Sen' },
+		{ value: 2, label: 'Sel' },
+		{ value: 3, label: 'Rab' },
+		{ value: 4, label: 'Kam' },
+		{ value: 5, label: 'Jum' },
+		{ value: 6, label: 'Sab' },
+		{ value: 7, label: 'Min' }
+	];
 
-	let settings = $state<WorkspaceSettings>({
-		workspaceName: '',
-		timezone: 'Asia/Jakarta',
-		roundRobin: true,
-		afterHoursAutoReply: false,
-		afterHoursSchedule: '',
-		webhookUrl: '',
-		channels: [],
-		odoo: {
-			connected: false,
-			url: '',
-			database: '',
-			username: '',
-			apiKey: '',
-			syncContacts: true,
-			syncSalesOrders: true,
-			lastSync: ''
-		},
-		notifications: []
-	});
+	function toUiSettings(source: WorkspaceSettings): WorkspaceSettings {
+		return structuredClone(source);
+	}
 
-	$effect(() => {
-		settings = structuredClone(data.settings);
-	});
+	let settings = $state<WorkspaceSettings>(untrack(() => toUiSettings(data.settings)));
 
 	let activeTab = $state<'umum' | 'kanal' | 'notifikasi'>('umum');
 	let savedNotice = $state(false);
 	let isSaving = $state(false);
 	let copiedWebhook = $state(false);
+	let actionError = $state('');
+	let browserPushSupported = $state(false);
+	let serviceWorkerAvailable = $state(false);
+	let browserPushSubscribed = $state(false);
+	let isBrowserPushBusy = $state(false);
+	let browserPushMessage = $state('');
+	let notificationTestMessage = $state('');
+	let simulationMessage = $state('');
+	let simulationError = $state('');
+	let isSimulating = $state(false);
+	let simulationContactName = $state('Pelanggan Uji Notifikasi');
+	let simulationBody = $state('Ini adalah pesan simulasi untuk menguji routing dan notifikasi.');
+	let selectedSimulationChannelId = $state('');
 
 	// Add channel dialog state
 	let addChannelOpen = $state(false);
@@ -76,6 +82,15 @@
 		teamItems.find((item) => item.value === newAssignedTeamId)?.label ?? 'Pilih Team'
 	);
 	let activeProviderMeta = $derived(getChannelProviderMeta(selectedProvider));
+	let personalTimezoneLabel = $derived(
+		timezoneItems.find((item) => item.value === settings.notificationSchedule.timezone)?.label ??
+			settings.notificationSchedule.timezone
+	);
+	let simulationChannelItems = $derived(
+		settings.channels
+			.filter((channel) => channel.connected)
+			.map((channel) => ({ value: channel.id, label: channel.accountName }))
+	);
 
 	function providerToneClass(tone: ChannelProviderMeta['iconTone']): string {
 		if (tone === 'success') return 'bg-success-container text-success-container-foreground';
@@ -93,6 +108,7 @@
 
 	async function postSettingsAction(action: string, payload: Record<string, string>) {
 		isSaving = true;
+		actionError = '';
 		try {
 			const body = new URLSearchParams(payload);
 			const res = await fetch(`?/${action}`, {
@@ -100,10 +116,21 @@
 				headers: { 'content-type': 'application/x-www-form-urlencoded' },
 				body: body.toString()
 			});
-			if (res.ok) {
-				await invalidateAll();
-				triggerSavedNotice();
+			const result = deserialize(await res.text());
+			if (!res.ok || result.type === 'failure' || result.type === 'error') {
+				const message =
+					result.type === 'failure' && typeof result.data?.errorMessage === 'string'
+						? result.data?.errorMessage
+						: result.type === 'error' && typeof result.error?.message === 'string'
+							? result.error?.message
+							: undefined;
+				throw new Error(message || `Gagal menyimpan perubahan (HTTP ${res.status}).`);
 			}
+			await invalidateAll();
+			settings = toUiSettings(data.settings);
+			triggerSavedNotice();
+		} catch (error) {
+			actionError = error instanceof Error ? error.message : 'Terjadi kesalahan saat menyimpan.';
 		} finally {
 			isSaving = false;
 		}
@@ -115,7 +142,14 @@
 				workspaceName: settings.workspaceName,
 				timezone: settings.timezone,
 				roundRobin: settings.roundRobin ? '1' : '0',
-				afterHoursAutoReply: settings.afterHoursAutoReply ? '1' : '0'
+				afterHoursAutoReply: settings.afterHoursAutoReply ? '1' : '0',
+				businessDays: [...settings.businessDays]
+					.sort((a, b) => a - b)
+					.join(','),
+				businessStartTime: settings.businessStartTime,
+				businessEndTime: settings.businessEndTime,
+				afterHoursReplyMessage: settings.afterHoursReplyMessage,
+				afterHoursReplyCooldownMinutes: String(settings.afterHoursReplyCooldownMinutes)
 			});
 		} else if (activeTab === 'kanal') {
 			await handleSaveOdoo();
@@ -124,7 +158,213 @@
 			for (const pref of settings.notifications) {
 				payload[pref.id] = pref.enabled ? '1' : '0';
 			}
+			payload.inAppEnabled = settings.notificationSchedule.inAppEnabled ? '1' : '0';
+			payload.notifyOnAssignedIndividual = settings.notificationSchedule.notifyOnAssignedIndividual
+				? '1'
+				: '0';
+			payload.notifyOnAssignedTeam = settings.notificationSchedule.notifyOnAssignedTeam ? '1' : '0';
+			payload.scheduleEnabled = settings.notificationSchedule.enabled ? '1' : '0';
+			payload.scheduleDays = [...settings.notificationSchedule.days]
+				.sort((a, b) => a - b)
+				.join(',');
+			payload.scheduleStartTime = settings.notificationSchedule.startTime;
+			payload.scheduleEndTime = settings.notificationSchedule.endTime;
+			payload.scheduleTimezone = settings.notificationSchedule.timezone;
 			await postSettingsAction('saveNotifications', payload);
+		}
+	}
+
+	function toggleScheduleDay(days: number[], day: number): number[] {
+		return days.includes(day)
+			? days.filter((selectedDay) => selectedDay !== day)
+			: [...days, day].sort((a, b) => a - b);
+	}
+
+	function toApplicationServerKey(value: string): ArrayBuffer {
+		const padding = '='.repeat((4 - (value.length % 4)) % 4);
+		const base64 = `${value.replace(/-/g, '+').replace(/_/g, '/')}${padding}`;
+		const raw = atob(base64);
+		const bytes = new Uint8Array(raw.length);
+		for (let index = 0; index < raw.length; index += 1) {
+			bytes[index] = raw.charCodeAt(index);
+		}
+		return bytes.buffer;
+	}
+
+	async function readApiResponse(response: Response): Promise<Record<string, unknown>> {
+		let payload: Record<string, unknown> = {};
+		try {
+			const value: unknown = await response.json();
+			if (value && typeof value === 'object') payload = value as Record<string, unknown>;
+		} catch {
+			// A non-JSON response is converted into an explicit status error below.
+		}
+		if (!response.ok) {
+			throw new Error(
+				typeof payload.error === 'string'
+					? payload.error
+					: `Permintaan gagal (HTTP ${response.status}).`
+			);
+		}
+		return payload;
+	}
+
+	onMount(() => {
+		browserPushSupported =
+			'serviceWorker' in navigator &&
+			'PushManager' in window &&
+			'Notification' in window &&
+			Boolean(data.vapidPublicKey);
+
+		if (!browserPushSupported) return;
+		void (async () => {
+			try {
+				const registration = await navigator.serviceWorker.getRegistration();
+				serviceWorkerAvailable = Boolean(registration);
+				if (registration) {
+					browserPushSubscribed = Boolean(await registration.pushManager.getSubscription());
+				}
+			} catch (error) {
+				browserPushMessage =
+					error instanceof Error ? error.message : 'Status notifikasi browser tidak dapat dimuat.';
+			}
+		})();
+	});
+
+	async function enableBrowserPush() {
+		isBrowserPushBusy = true;
+		browserPushMessage = '';
+		try {
+			if (!browserPushSupported || !data.vapidPublicKey) {
+				throw new Error('Notifikasi push tidak didukung atau belum dikonfigurasi pada browser ini.');
+			}
+			const permission = await Notification.requestPermission();
+			if (permission !== 'granted') throw new Error('Izin notifikasi browser tidak diberikan.');
+
+			let registration = await navigator.serviceWorker.getRegistration();
+			if (!registration) {
+				registration = await navigator.serviceWorker.register('/service-worker.js', {
+					type: 'module'
+				});
+			}
+			serviceWorkerAvailable = true;
+			let subscription = await registration.pushManager.getSubscription();
+			const createdSubscription = !subscription;
+			subscription ??= await registration.pushManager.subscribe({
+				userVisibleOnly: true,
+				applicationServerKey: toApplicationServerKey(data.vapidPublicKey)
+			});
+
+			try {
+				await readApiResponse(
+					await fetch('/api/notifications/push-subscription', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify({ subscription: subscription.toJSON() })
+					})
+				);
+			} catch (error) {
+				if (createdSubscription) {
+					try {
+						await subscription.unsubscribe();
+					} catch (cleanupError) {
+						const primaryMessage =
+							error instanceof Error ? error.message : 'Gagal menyimpan langganan push.';
+						const cleanupMessage =
+							cleanupError instanceof Error
+								? cleanupError.message
+								: 'gagal membersihkan langganan lokal';
+						throw new Error(`${primaryMessage} Selain itu, ${cleanupMessage}.`);
+					}
+				}
+				throw error;
+			}
+			browserPushSubscribed = true;
+			browserPushMessage = 'Notifikasi browser berhasil diaktifkan pada perangkat ini.';
+		} catch (error) {
+			browserPushMessage =
+				error instanceof Error ? error.message : 'Gagal mengaktifkan notifikasi browser.';
+		} finally {
+			isBrowserPushBusy = false;
+		}
+	}
+
+	async function disableBrowserPush() {
+		isBrowserPushBusy = true;
+		browserPushMessage = '';
+		try {
+			const registration = await navigator.serviceWorker.getRegistration();
+			const subscription = await registration?.pushManager.getSubscription();
+			if (!subscription) {
+				browserPushSubscribed = false;
+				browserPushMessage = 'Tidak ada langganan push pada perangkat ini.';
+				return;
+			}
+			await readApiResponse(
+				await fetch('/api/notifications/push-subscription', {
+					method: 'DELETE',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ endpoint: subscription.endpoint })
+				})
+			);
+			const unsubscribed = await subscription.unsubscribe();
+			if (!unsubscribed) {
+				throw new Error('Langganan server dihapus, tetapi browser tidak dapat menonaktifkannya.');
+			}
+			browserPushSubscribed = false;
+			browserPushMessage = 'Notifikasi browser dinonaktifkan pada perangkat ini.';
+		} catch (error) {
+			browserPushMessage =
+				error instanceof Error ? error.message : 'Gagal menonaktifkan notifikasi browser.';
+		} finally {
+			isBrowserPushBusy = false;
+		}
+	}
+
+	async function sendTestPush() {
+		notificationTestMessage = '';
+		try {
+			await readApiResponse(
+				await fetch('/api/notifications/test', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: '{}'
+				})
+			);
+			notificationTestMessage = 'Notifikasi uji berhasil dikirim.';
+		} catch (error) {
+			notificationTestMessage =
+				error instanceof Error ? error.message : 'Gagal mengirim notifikasi uji.';
+		}
+	}
+
+	async function simulateNotification() {
+		simulationMessage = '';
+		simulationError = '';
+		isSimulating = true;
+		const body: { channelId?: number; contactName: string; message: string } = {
+			contactName: simulationContactName,
+			message: simulationBody
+		};
+		if (selectedSimulationChannelId) body.channelId = Number(selectedSimulationChannelId);
+		try {
+			const result = await readApiResponse(
+				await fetch('/api/notifications/simulate', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(body)
+				})
+			);
+			simulationMessage = 'Simulasi pesan berhasil dijalankan.';
+			const warnings = Array.isArray(result.warnings)
+				? result.warnings.filter((warning): warning is string => typeof warning === 'string')
+				: [];
+			if (warnings.length > 0) simulationError = warnings.join(' ');
+		} catch (error) {
+			simulationError =
+				error instanceof Error ? error.message : 'Gagal menjalankan simulasi pesan.';
+		} finally {
+			isSimulating = false;
 		}
 	}
 
@@ -170,8 +410,10 @@
 	async function handleCopyWebhook() {
 		try {
 			await navigator.clipboard.writeText(settings.webhookUrl);
-		} catch {
-			// Ignore if clipboard API is unavailable
+		} catch (error) {
+			actionError =
+				error instanceof Error ? error.message : 'Tidak dapat menyalin endpoint webhook.';
+			return;
 		}
 		copiedWebhook = true;
 		setTimeout(() => {
@@ -180,11 +422,11 @@
 	}
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
+<div class="flex flex-col gap-gutter-md">
 	<!-- Page Header + Tabs & Save Action -->
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<div class="flex flex-wrap items-center gap-gutter-lg">
-			<h1 class="type-headline-md text-foreground">Pengaturan</h1>
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<div class="flex flex-wrap items-center gap-gutter-sm">
+			<h1 class="type-title-lg text-foreground">Pengaturan</h1>
 
 			<Tabs.Root bind:value={activeTab}>
 				<Tabs.List aria-label="Bagian pengaturan">
@@ -204,10 +446,25 @@
 			{/if}
 
 			{#if data.canEditWorkspace || activeTab === 'notifikasi'}
-				<Button onclick={handleSaveCurrentTab} disabled={isSaving} class="type-label-lg">
-					<Icon icon="material-symbols:save-outline" data-icon="inline-start" aria-hidden="true" />
-					{isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
-				</Button>
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="icon"
+								onclick={handleSaveCurrentTab}
+								disabled={isSaving}
+								aria-label={isSaving ? 'Menyimpan perubahan' : 'Simpan Perubahan'}
+								title={isSaving ? 'Menyimpan perubahan' : 'Simpan Perubahan'}
+							>
+								<Icon icon="material-symbols:save-outline" class="size-[18px]" aria-hidden="true" />
+							</Button>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content side="bottom" sideOffset={6}>
+						<span>{isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+					</Tooltip.Content>
+				</Tooltip.Root>
 			{/if}
 		</div>
 	</div>
@@ -218,13 +475,19 @@
 			<span class="type-body-sm">{form.errorMessage}</span>
 		</div>
 	{/if}
+	{#if actionError}
+		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
+			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
+			<span class="type-body-sm">{actionError}</span>
+		</div>
+	{/if}
 
 	{#if activeTab === 'umum'}
 		<!-- 2-Column Settings Grid -->
-		<div class="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
+		<div class="grid grid-cols-1 items-start gap-gutter-md lg:grid-cols-12">
 			<!-- Left Column: Workspace & Jam Operasional -->
-			<div class="flex min-w-0 flex-col gap-gutter-lg lg:col-span-6">
-				<Card.Root class="gap-gutter-lg p-gutter-xl">
+			<div class="flex min-w-0 flex-col gap-gutter-md lg:col-span-6">
+				<Card.Root class="gap-gutter-md p-gutter-lg">
 					<div class="flex flex-col gap-1">
 						<h2 class="type-title-lg text-foreground">Identitas Workspace</h2>
 						<p class="type-body-sm text-muted-foreground">
@@ -265,7 +528,7 @@
 					</div>
 				</Card.Root>
 
-				<Card.Root class="gap-gutter-lg p-gutter-xl">
+				<Card.Root class="gap-gutter-md p-gutter-lg">
 					<div class="flex flex-col gap-1">
 						<h2 class="type-title-lg text-foreground">Otomatisasi &amp; Jam Kerja</h2>
 						<p class="type-body-sm text-muted-foreground">
@@ -274,7 +537,7 @@
 					</div>
 
 					<div class="flex flex-col gap-gutter-md">
-						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3.5">
+						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
 							<div class="flex flex-col">
 								<span class="type-label-lg text-foreground">Distribusi Otomatis (Round-Robin)</span>
 								<span class="type-body-sm text-muted-foreground">
@@ -288,11 +551,11 @@
 							/>
 						</div>
 
-						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3.5">
+						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
 							<div class="flex flex-col">
-								<span class="type-label-lg text-foreground">Balas Otomatis di Luar Jam Kerja</span>
+								<span class="type-label-lg text-foreground">Balas otomatis di luar jam kerja</span>
 								<span class="type-body-sm text-muted-foreground">
-									{settings.afterHoursSchedule}
+									Aktifkan balasan otomatis di luar jam kerja bisnis workspace.
 								</span>
 							</div>
 							<Switch
@@ -301,13 +564,91 @@
 								aria-label="Balas otomatis di luar jam kerja"
 							/>
 						</div>
+						<p class="type-body-sm text-muted-foreground">
+							<span class="type-label-sm text-foreground">Jam kerja bisnis workspace:</span>
+							{settings.afterHoursSchedule}
+						</p>
+
+						<fieldset class="flex flex-col gap-3 rounded-md border border-border p-3">
+							<legend class="px-1 type-label-md text-foreground">Hari &amp; jam kerja</legend>
+							<div class="flex flex-wrap gap-1.5" aria-label="Hari operasional workspace">
+								{#each weekdays as day (day.value)}
+									<button
+										type="button"
+										disabled={!data.canEditWorkspace}
+										aria-pressed={settings.businessDays.includes(day.value)}
+										aria-label={`${day.label}${settings.businessDays.includes(day.value) ? ', aktif' : ', nonaktif'}`}
+										onclick={() =>
+											(settings.businessDays = toggleScheduleDay(settings.businessDays, day.value))}
+										class={cn(
+											'min-w-9 rounded-md border px-2 py-1 type-label-sm transition-colors',
+											settings.businessDays.includes(day.value)
+												? 'border-primary bg-primary text-primary-foreground'
+												: 'border-border bg-muted text-muted-foreground hover:text-foreground',
+											!data.canEditWorkspace && 'cursor-not-allowed opacity-60'
+										)}
+									>
+										{day.label}
+									</button>
+								{/each}
+							</div>
+							<div class="grid grid-cols-2 gap-3">
+								<div class="flex flex-col gap-1.5">
+									<Label for="business-start-time" class="type-label-sm">Mulai</Label>
+									<Input
+										id="business-start-time"
+										type="time"
+										bind:value={settings.businessStartTime}
+										disabled={!data.canEditWorkspace}
+									/>
+								</div>
+								<div class="flex flex-col gap-1.5">
+									<Label for="business-end-time" class="type-label-sm">Selesai</Label>
+									<Input
+										id="business-end-time"
+										type="time"
+										bind:value={settings.businessEndTime}
+										disabled={!data.canEditWorkspace}
+									/>
+								</div>
+							</div>
+						</fieldset>
+
+						<div class="flex flex-col gap-3 rounded-md border border-border p-3">
+							<div class="flex flex-col gap-1">
+								<Label for="after-hours-reply" class="type-label-md">Pesan di luar jam kerja</Label>
+								<textarea
+									id="after-hours-reply"
+									bind:value={settings.afterHoursReplyMessage}
+									disabled={!data.canEditWorkspace}
+									maxlength="1000"
+									rows="3"
+									class="min-h-20 resize-y rounded-md border border-input bg-background px-3 py-2 type-body-sm text-foreground placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+									placeholder="Tulis balasan otomatis untuk pelanggan..."
+								></textarea>
+							</div>
+							<div class="flex max-w-xs flex-col gap-1.5">
+								<Label for="after-hours-cooldown" class="type-label-sm">
+									Jeda balasan ulang (menit)
+								</Label>
+								<Input
+									id="after-hours-cooldown"
+									type="number"
+									min="0"
+									max="10080"
+									step="1"
+									bind:value={settings.afterHoursReplyCooldownMinutes}
+									disabled={!data.canEditWorkspace}
+								/>
+							</div>
+						</div>
 					</div>
 				</Card.Root>
 			</div>
 
 			<!-- Right Column: Ringkasan Kanal Terhubung -->
-			<div class="flex min-w-0 flex-col gap-gutter-lg lg:col-span-6">
-				<Card.Root class="gap-gutter-lg p-gutter-xl">
+			<div class="flex min-w-0 flex-col gap-gutter-md lg:col-span-6">
+				<Card.Root class="gap-gutter-md p-gutter-lg">
 					<div class="flex flex-wrap items-center justify-between gap-3">
 						<div class="flex flex-col gap-1">
 							<h2 class="type-title-lg text-foreground">Kanal Terhubung</h2>
@@ -323,7 +664,7 @@
 					<div class="flex flex-col gap-gutter-md">
 						{#each settings.channels as channel (channel.id)}
 							{@const meta = getChannelProviderMeta(channel.provider)}
-							<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3.5">
+							<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
 								<div class="flex min-w-0 items-center gap-gutter-md">
 									<span
 										class={cn(
@@ -357,9 +698,9 @@
 		</div>
 	{:else if activeTab === 'kanal'}
 		<!-- Kanal & Integrasi Tab -->
-		<div class="flex flex-col gap-gutter-lg">
+		<div class="flex flex-col gap-gutter-md">
 			<!-- Card 1: Status Koneksi Kanal (Tabel Multi-Akun) -->
-			<Card.Root class="gap-gutter-lg p-gutter-xl">
+			<Card.Root class="gap-gutter-md p-gutter-lg">
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<div class="flex flex-col gap-1">
 						<h2 class="type-title-lg text-foreground">Status Koneksi Kanal</h2>
@@ -380,11 +721,11 @@
 					<Table.Root>
 						<Table.Header>
 							<Table.Row class="border-b border-border bg-muted hover:bg-muted">
-								<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Jenis Kanal</Table.Head>
-								<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Nama Akun &amp; Identitas</Table.Head>
-								<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Team Tujuan</Table.Head>
-								<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Status</Table.Head>
-								<Table.Head class="type-label-md px-gutter-lg py-3 text-right text-muted-foreground">Aksi</Table.Head>
+								<Table.Head class="type-label-md px-gutter-lg py-2.5 text-muted-foreground">Jenis Kanal</Table.Head>
+								<Table.Head class="type-label-md px-gutter-lg py-2.5 text-muted-foreground">Nama Akun &amp; Identitas</Table.Head>
+								<Table.Head class="type-label-md px-gutter-lg py-2.5 text-muted-foreground">Team Tujuan</Table.Head>
+								<Table.Head class="type-label-md px-gutter-lg py-2.5 text-muted-foreground">Status</Table.Head>
+								<Table.Head class="type-label-md px-gutter-lg py-2.5 text-right text-muted-foreground">Aksi</Table.Head>
 							</Table.Row>
 						</Table.Header>
 
@@ -401,7 +742,7 @@
 								{#each settings.channels as channel (channel.id)}
 									{@const meta = getChannelProviderMeta(channel.provider)}
 									<Table.Row class="border-b border-border transition-colors duration-state-change hover:bg-muted">
-										<Table.Cell class="px-gutter-lg py-3">
+										<Table.Cell class="px-gutter-lg py-2.5">
 											<div class="flex items-center gap-2.5">
 												<span
 													class={cn(
@@ -415,7 +756,7 @@
 											</div>
 										</Table.Cell>
 
-										<Table.Cell class="px-gutter-lg py-3">
+										<Table.Cell class="px-gutter-lg py-2.5">
 											<div class="flex flex-col">
 												<span class="type-title-md text-foreground">{channel.accountName}</span>
 												<span
@@ -429,17 +770,17 @@
 											</div>
 										</Table.Cell>
 
-										<Table.Cell class="px-gutter-lg py-3">
+										<Table.Cell class="px-gutter-lg py-2.5">
 											<span class="type-body-md text-foreground">{channel.assignedTeam}</span>
 										</Table.Cell>
 
-										<Table.Cell class="px-gutter-lg py-3">
+										<Table.Cell class="px-gutter-lg py-2.5">
 											<Badge variant={channel.connected ? 'success' : 'muted'} class="px-2.5 py-1">
 												{channel.connected ? 'Terhubung' : 'Dijeda'}
 											</Badge>
 										</Table.Cell>
 
-										<Table.Cell class="px-gutter-lg py-3 text-right">
+										<Table.Cell class="px-gutter-lg py-2.5 text-right">
 											{#if data.canEditWorkspace}
 												<div class="inline-flex items-center justify-end gap-2.5">
 													<Switch
@@ -471,10 +812,10 @@
 			</Card.Root>
 
 			<!-- Row 2: Integrasi Odoo (Single Connection) & Webhook API -->
-			<div class="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
+			<div class="grid grid-cols-1 items-start gap-gutter-md lg:grid-cols-12">
 				<!-- Card 2: Integrasi Odoo (1 Koneksi Tunggal) -->
 				<div class="min-w-0 lg:col-span-6">
-					<Card.Root class="gap-gutter-lg p-gutter-xl">
+					<Card.Root class="gap-gutter-md p-gutter-lg">
 						<div class="flex flex-wrap items-start justify-between gap-3">
 							<div class="flex items-center gap-gutter-md">
 								<span
@@ -614,7 +955,7 @@
 
 				<!-- Card 3: Webhook & API -->
 				<div class="min-w-0 lg:col-span-6">
-					<Card.Root class="gap-gutter-lg p-gutter-xl">
+					<Card.Root class="gap-gutter-md p-gutter-lg">
 						<div class="flex flex-col gap-1">
 							<h2 class="type-title-lg text-foreground">Webhook &amp; API</h2>
 							<p class="type-body-sm text-muted-foreground">
@@ -640,7 +981,7 @@
 								</div>
 							</div>
 
-							<div class="rounded-md border border-border bg-muted p-3.5">
+							<div class="rounded-md border border-border bg-muted p-3">
 								<p class="type-label-md text-foreground">Event Aktif</p>
 								<div class="mt-2 flex flex-wrap gap-1.5">
 									<Badge variant="outline" class="type-mono-sm">message.received</Badge>
@@ -656,26 +997,258 @@
 		</div>
 	{:else}
 		<!-- Notifikasi Tab -->
-		<Card.Root class="max-w-3xl gap-gutter-lg p-gutter-xl">
-			<div class="flex flex-col gap-1">
-				<h2 class="type-title-lg text-foreground">Preferensi Notifikasi</h2>
-				<p class="type-body-sm text-muted-foreground">
-					Pilih jenis peringatan yang Anda terima saat ada aktivitas percakapan baru.
-				</p>
-			</div>
+		<div class="flex max-w-3xl flex-col gap-gutter-md">
+			<Card.Root class="gap-gutter-md p-gutter-lg">
+				<div class="flex flex-col gap-1">
+					<h2 class="type-title-lg text-foreground">Preferensi Notifikasi</h2>
+					<p class="type-body-sm text-muted-foreground">
+						Pilih jenis peringatan dan jam penerimaan notifikasi untuk akun Anda.
+					</p>
+				</div>
 
-			<div class="flex flex-col gap-gutter-md">
-				{#each settings.notifications as pref (pref.id)}
-					<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-4">
-						<div class="flex flex-col">
-							<span class="type-label-lg text-foreground">{pref.title}</span>
-							<span class="type-body-sm text-muted-foreground">{pref.description}</span>
+				<div class="flex flex-col gap-gutter-sm">
+					{#each settings.notifications as pref (pref.id)}
+						<div class="flex items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
+							<div class="flex flex-col">
+								<span class="type-label-lg text-foreground">{pref.title}</span>
+								<span class="type-body-sm text-muted-foreground">{pref.description}</span>
+							</div>
+							<Switch bind:checked={pref.enabled} aria-label={pref.title} />
 						</div>
-						<Switch bind:checked={pref.enabled} aria-label={pref.title} />
+					{/each}
+				</div>
+
+				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
+					<div class="flex items-center justify-between gap-4">
+						<div class="flex flex-col">
+							<span class="type-label-lg text-foreground">Notifikasi dalam aplikasi</span>
+							<span class="type-body-sm text-muted-foreground">
+								Tampilkan banner saat pesan masuk atau percakapan ditugaskan kepada Anda.
+							</span>
+						</div>
+						<Switch
+							bind:checked={settings.notificationSchedule.inAppEnabled}
+							aria-label="Notifikasi dalam aplikasi"
+						/>
 					</div>
-				{/each}
-			</div>
-		</Card.Root>
+					<div class="flex items-center justify-between gap-4">
+						<div class="flex flex-col">
+							<span class="type-label-md text-foreground">Penugasan langsung</span>
+							<span class="type-body-sm text-muted-foreground">Beri tahu saya saat percakapan ditugaskan kepada saya.</span>
+						</div>
+						<Switch
+							bind:checked={settings.notificationSchedule.notifyOnAssignedIndividual}
+							aria-label="Notifikasi saat ditugaskan langsung"
+						/>
+					</div>
+					<div class="flex items-center justify-between gap-4">
+						<div class="flex flex-col">
+							<span class="type-label-md text-foreground">Penugasan ke team</span>
+							<span class="type-body-sm text-muted-foreground">Beri tahu saya saat percakapan ditugaskan ke team saya.</span>
+						</div>
+						<Switch
+							bind:checked={settings.notificationSchedule.notifyOnAssignedTeam}
+							aria-label="Notifikasi saat ditugaskan ke team"
+						/>
+					</div>
+				</div>
+
+				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
+					<div class="flex items-center justify-between gap-4">
+						<div class="flex flex-col">
+							<span class="type-label-lg text-foreground">Jadwal notifikasi personal</span>
+							<span class="type-body-sm text-muted-foreground">
+								Batasi banner dan suara ke hari serta jam pilihan Anda.
+							</span>
+						</div>
+						<Switch
+							bind:checked={settings.notificationSchedule.enabled}
+							aria-label="Aktifkan jadwal notifikasi personal"
+						/>
+					</div>
+
+					{#if settings.notificationSchedule.enabled}
+						<fieldset class="flex flex-col gap-2">
+							<legend class="type-label-sm text-foreground">Hari aktif</legend>
+							<div class="flex flex-wrap gap-1.5">
+								{#each weekdays as day (day.value)}
+									<button
+										type="button"
+										aria-pressed={settings.notificationSchedule.days.includes(day.value)}
+										aria-label={`${day.label}${settings.notificationSchedule.days.includes(day.value) ? ', aktif' : ', nonaktif'}`}
+										onclick={() =>
+											(settings.notificationSchedule.days = toggleScheduleDay(
+												settings.notificationSchedule.days,
+												day.value
+											))}
+										class={cn(
+											'min-w-9 rounded-md border px-2 py-1 type-label-sm transition-colors',
+											settings.notificationSchedule.days.includes(day.value)
+												? 'border-primary bg-primary text-primary-foreground'
+												: 'border-border bg-muted text-muted-foreground hover:text-foreground'
+										)}
+									>
+										{day.label}
+									</button>
+								{/each}
+							</div>
+						</fieldset>
+
+						<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+							<div class="flex flex-col gap-1.5">
+								<Label for="notification-start-time" class="type-label-sm">Mulai</Label>
+								<Input
+									id="notification-start-time"
+									type="time"
+									bind:value={settings.notificationSchedule.startTime}
+								/>
+							</div>
+							<div class="flex flex-col gap-1.5">
+								<Label for="notification-end-time" class="type-label-sm">Selesai</Label>
+								<Input
+									id="notification-end-time"
+									type="time"
+									bind:value={settings.notificationSchedule.endTime}
+								/>
+							</div>
+							<div class="flex flex-col gap-1.5">
+								<Label class="type-label-sm">Zona waktu</Label>
+								<Select.Root
+									type="single"
+									items={timezoneItems}
+									bind:value={settings.notificationSchedule.timezone}
+								>
+									<Select.Trigger>
+										<span>{personalTimezoneLabel}</span>
+									</Select.Trigger>
+									<Select.Content>
+										<Select.Group>
+											{#each timezoneItems as tz (tz.value)}
+												<Select.Item value={tz.value} label={tz.label} />
+											{/each}
+										</Select.Group>
+									</Select.Content>
+								</Select.Root>
+							</div>
+						</div>
+						<p class="type-body-sm text-muted-foreground">
+							Waktu mulai dan selesai yang sama berarti aktif 24 jam pada hari terpilih. Jadwal lintas tengah malam dihitung dari hari mulai.
+						</p>
+					{/if}
+				</div>
+
+				<div class="flex flex-col gap-3 rounded-md border border-border p-3">
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<div class="flex min-w-0 flex-col gap-1">
+							<span class="type-label-lg text-foreground">Push browser</span>
+							<span class="type-body-sm text-muted-foreground">
+								Daftarkan browser ini untuk menerima notifikasi ketika aplikasi tidak aktif.
+							</span>
+						</div>
+						{#if browserPushSubscribed}
+							<Button
+								variant="secondary"
+								size="sm"
+								onclick={disableBrowserPush}
+								disabled={isBrowserPushBusy}
+							>
+								{isBrowserPushBusy ? 'Memproses...' : 'Nonaktifkan'}
+							</Button>
+						{:else}
+							<Button
+								size="sm"
+								onclick={enableBrowserPush}
+								disabled={!browserPushSupported || isBrowserPushBusy}
+							>
+								{isBrowserPushBusy ? 'Memproses...' : 'Aktifkan'}
+							</Button>
+						{/if}
+					</div>
+					{#if !data.vapidPublicKey}
+						<p class="type-body-sm text-muted-foreground">Push belum dikonfigurasi oleh administrator.</p>
+					{:else if !browserPushSupported}
+						<p class="type-body-sm text-muted-foreground">Browser ini belum mendukung Web Push.</p>
+					{:else if !serviceWorkerAvailable}
+						<p class="type-body-sm text-muted-foreground">
+							Service worker aplikasi belum aktif; push browser tidak dapat didaftarkan.
+						</p>
+					{/if}
+					{#if browserPushMessage}
+						<p class="type-body-sm text-muted-foreground" role="status" aria-live="polite">
+							{browserPushMessage}
+						</p>
+					{/if}
+					<div class="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+						<Button
+							variant="secondary"
+							size="sm"
+							onclick={sendTestPush}
+							disabled={!browserPushSubscribed || isBrowserPushBusy}
+						>
+							Kirim notifikasi uji
+						</Button>
+						{#if notificationTestMessage}
+							<span class="type-body-sm text-muted-foreground" role="status" aria-live="polite">
+								{notificationTestMessage}
+							</span>
+						{/if}
+					</div>
+				</div>
+			</Card.Root>
+
+			{#if data.canEditWorkspace}
+				<Card.Root class="gap-gutter-md p-gutter-lg">
+					<div class="flex flex-col gap-1">
+						<h2 class="type-title-lg text-foreground">Simulasi notifikasi</h2>
+						<p class="type-body-sm text-muted-foreground">
+							Kirim pesan uji melalui kanal aktif untuk memeriksa alur notifikasi.
+						</p>
+					</div>
+					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+						<div class="flex flex-col gap-1.5">
+							<Label for="simulation-contact" class="type-label-sm">Nama kontak uji</Label>
+							<Input id="simulation-contact" bind:value={simulationContactName} maxlength={200} />
+						</div>
+						<div class="flex flex-col gap-1.5">
+							<Label for="simulation-channel" class="type-label-sm">Kanal (opsional)</Label>
+							<select
+								id="simulation-channel"
+								bind:value={selectedSimulationChannelId}
+								class="h-10 rounded-md border border-input bg-background px-3 type-body-sm text-foreground"
+							>
+								<option value="">Kanal aktif pertama</option>
+								{#each simulationChannelItems as channel (channel.value)}
+									<option value={channel.value}>{channel.label}</option>
+								{/each}
+							</select>
+						</div>
+						<div class="flex flex-col gap-1.5 sm:col-span-2">
+							<Label for="simulation-message" class="type-label-sm">Pesan simulasi</Label>
+							<textarea
+								id="simulation-message"
+								bind:value={simulationBody}
+								maxlength="1000"
+								rows="3"
+								class="min-h-20 resize-y rounded-md border border-input bg-background px-3 py-2 type-body-sm text-foreground"
+							></textarea>
+						</div>
+					</div>
+					<div class="flex flex-wrap items-center gap-3">
+						<Button onclick={simulateNotification} disabled={isSimulating}>
+							{isSimulating ? 'Menjalankan...' : 'Jalankan simulasi'}
+						</Button>
+						{#if simulationMessage}
+							<span class="type-body-sm text-success" role="status" aria-live="polite">
+								{simulationMessage}
+							</span>
+						{/if}
+						{#if simulationError}
+							<span class="type-body-sm text-destructive" role="alert">{simulationError}</span>
+						{/if}
+					</div>
+				</Card.Root>
+			{/if}
+		</div>
 	{/if}
 </div>
 

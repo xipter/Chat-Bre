@@ -23,6 +23,7 @@
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/typography": "^0.5.20",
 		"@tailwindcss/vite": "^4.3.5",
+		"@types/web-push": "^3.6.4",
 		"bits-ui": "^2.24.0",
 		"cn": "^0.5.2",
 		"shadcn-svelte": "^1.8.2",
@@ -38,6 +39,7 @@
 		"@iconify/svelte": "^5.2.5",
 		"@supabase/ssr": "^0.12.7",
 		"@supabase/supabase-js": "^2.120.0",
-		"mode-watcher": "^1.1.0"
+		"mode-watcher": "^1.1.0",
+		"web-push": "^4.0.0"
 	}
 }

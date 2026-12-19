@@ -10,6 +10,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import type { MessageTemplateItem, TemplateCategory } from '#lib/data/templates.js';
 	import type { PageProps } from './$types';
@@ -83,11 +84,11 @@
 	}
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
+<div class="flex flex-col gap-gutter-md">
 	<!-- Page Header + Filter Tabs & Action Bar -->
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<div class="flex flex-wrap items-center gap-gutter-lg">
-			<h1 class="type-headline-md text-foreground">Template Pesan</h1>
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<div class="flex flex-wrap items-center gap-gutter-sm">
+			<h1 class="type-title-lg text-foreground">Template Pesan</h1>
 
 			<Tabs.Root bind:value={activeTab}>
 				<Tabs.List aria-label="Kategori template">
@@ -119,10 +120,24 @@
 			</Tabs.Root>
 		</div>
 
-		<Button onclick={openCreateDialog} class="type-label-lg">
-			<Icon icon="material-symbols:add-circle-outline" data-icon="inline-start" aria-hidden="true" />
-			Buat Template
-		</Button>
+		<Tooltip.Root>
+			<Tooltip.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						size="icon"
+						onclick={openCreateDialog}
+						aria-label="Buat Template"
+						title="Buat Template"
+					>
+						<Icon icon="material-symbols:add-circle-outline" class="size-[18px]" aria-hidden="true" />
+					</Button>
+				{/snippet}
+			</Tooltip.Trigger>
+			<Tooltip.Content side="bottom" sideOffset={6}>
+				<span>Buat Template</span>
+			</Tooltip.Content>
+		</Tooltip.Root>
 	</div>
 
 	{#if form?.errorMessage}
@@ -133,9 +148,9 @@
 	{/if}
 
 	<!-- 3-Column Template Cards Grid -->
-	<div class="grid grid-cols-1 items-stretch gap-gutter-lg md:grid-cols-2 lg:grid-cols-3">
+	<div class="grid grid-cols-1 items-stretch gap-gutter-md md:grid-cols-2 lg:grid-cols-3">
 		{#each filteredTemplates as item (item.id)}
-			<Card.Root class="h-full justify-between gap-gutter-lg p-gutter-xl">
+			<Card.Root class="h-full justify-between gap-gutter-md p-gutter-lg">
 				<div class="flex flex-col gap-gutter-md">
 					<div class="flex items-center justify-between gap-2">
 						<span class="type-mono-sm rounded-full bg-secondary px-2.5 py-1 text-foreground">

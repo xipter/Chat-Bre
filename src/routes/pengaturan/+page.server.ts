@@ -6,14 +6,37 @@ import type {
 	OdooIntegration,
 	WorkspaceSettings
 } from '#lib/data/settings.js';
+import { TIMEZONE_OPTIONS as timezones } from '#lib/data/settings.js';
+import { getVapidPublicKey } from '#lib/server/notifications.js';
 import {
 	formatLastInteraction,
 	isWorkspaceAdmin,
 	requireWorkspaceContext
 } from '#lib/server/workspace.js';
+import { isValidScheduleTime, parseScheduleDays } from '#lib/utils/work-hours.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const VALID_PROVIDERS = new Set<ChannelProvider>(['whatsapp', 'email', 'instagram', 'facebook']);
+const VALID_TIMEZONES = new Set<string>(timezones.map((item) => item.value));
+const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+function isValidTimezone(value: string): boolean {
+	if (!VALID_TIMEZONES.has(value)) return false;
+	try {
+		new Intl.DateTimeFormat('id-ID', { timeZone: value });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+function formatBusinessSchedule(days: number[], start: string, end: string, timezone: string): string {
+	const daySummary =
+		days.length === 7 ? 'Setiap hari' : days.map((day) => DAY_LABELS[day - 1]).join(', ');
+	const timezoneLabel = timezones.find((item) => item.value === timezone)?.label.match(/\(([^,]+)/)?.[1]
+		?? timezone;
+	return `${daySummary} pukul ${start.slice(0, 5)}–${end.slice(0, 5)} ${timezoneLabel}`;
+}
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const ctx = await requireWorkspaceContext(locals);
@@ -76,6 +99,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 			: 'Belum pernah disinkronkan'
 	};
 
+	if (notifRes.error) {
+		throw new Error(`Failed to load notification preferences: ${notifRes.error.message}`);
+	}
 	const notifRow = notifRes.data;
 	const notifications: NotificationPreference[] = [
 		{
@@ -109,8 +135,27 @@ export const load: PageServerLoad = async ({ locals }) => {
 		timezone: ctx.workspace.timezone,
 		roundRobin: ctx.workspace.round_robin_enabled,
 		afterHoursAutoReply: ctx.workspace.after_hours_auto_reply,
-		afterHoursSchedule:
-			ctx.workspace.after_hours_schedule || 'Aktif Senin–Jumat pukul 17:00 – 08:00 WIB.',
+		afterHoursSchedule: formatBusinessSchedule(
+			ctx.workspace.business_days,
+			ctx.workspace.business_hours_start,
+			ctx.workspace.business_hours_end,
+			ctx.workspace.timezone
+		),
+		businessDays: ctx.workspace.business_days,
+		businessStartTime: ctx.workspace.business_hours_start.slice(0, 5),
+		businessEndTime: ctx.workspace.business_hours_end.slice(0, 5),
+		afterHoursReplyMessage: ctx.workspace.after_hours_message,
+		afterHoursReplyCooldownMinutes: ctx.workspace.after_hours_cooldown_minutes,
+		notificationSchedule: {
+			enabled: notifRow?.schedule_enabled ?? false,
+			days: notifRow?.schedule_days ?? [1, 2, 3, 4, 5],
+			startTime: notifRow?.schedule_start.slice(0, 5) ?? '08:00',
+			endTime: notifRow?.schedule_end.slice(0, 5) ?? '17:00',
+			timezone: notifRow?.timezone ?? ctx.workspace.timezone,
+			inAppEnabled: notifRow?.in_app_enabled ?? true,
+			notifyOnAssignedIndividual: notifRow?.notify_on_assigned_individual ?? true,
+			notifyOnAssignedTeam: notifRow?.notify_on_assigned_team ?? true
+		},
 		webhookUrl: ctx.workspace.webhook_url || 'https://api.chatbre.id/v1/webhooks/incoming',
 		channels,
 		odoo,
@@ -120,7 +165,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		settings,
 		teams: (teamsRes.data ?? []).map((t) => ({ id: String(t.id), name: t.name })),
-		canEditWorkspace
+		canEditWorkspace,
+		vapidPublicKey: getVapidPublicKey()
 	};
 };
 
@@ -136,9 +182,35 @@ export const actions: Actions = {
 		const timezone = String(formData.get('timezone') ?? 'Asia/Jakarta').trim();
 		const roundRobin = formData.get('roundRobin') === '1';
 		const afterHoursAutoReply = formData.get('afterHoursAutoReply') === '1';
+		const businessDays = parseScheduleDays(String(formData.get('businessDays') ?? ''));
+		const businessStartTime = String(formData.get('businessStartTime') ?? '');
+		const businessEndTime = String(formData.get('businessEndTime') ?? '');
+		const afterHoursReplyMessage = String(formData.get('afterHoursReplyMessage') ?? '').trim();
+		const afterHoursReplyCooldownMinutes = Number(
+			formData.get('afterHoursReplyCooldownMinutes')
+		);
 
 		if (!name) {
 			return fail(400, { errorMessage: 'Nama workspace tidak boleh kosong.' });
+		}
+		if (!isValidTimezone(timezone)) {
+			return fail(400, { errorMessage: 'Zona waktu workspace tidak valid.' });
+		}
+		if (
+			!businessDays?.length ||
+			!isValidScheduleTime(businessStartTime) ||
+			!isValidScheduleTime(businessEndTime)
+		) {
+			return fail(400, { errorMessage: 'Hari dan rentang jam kerja tidak valid.' });
+		}
+		if (
+			afterHoursReplyMessage.length > 1000 ||
+			(afterHoursAutoReply && !afterHoursReplyMessage) ||
+			!Number.isInteger(afterHoursReplyCooldownMinutes) ||
+			afterHoursReplyCooldownMinutes < 0 ||
+			afterHoursReplyCooldownMinutes > 10080
+		) {
+			return fail(400, { errorMessage: 'Pesan atau cooldown balasan otomatis tidak valid.' });
 		}
 
 		const { error } = await locals.supabase
@@ -147,7 +219,12 @@ export const actions: Actions = {
 				name,
 				timezone,
 				round_robin_enabled: roundRobin,
-				after_hours_auto_reply: afterHoursAutoReply
+				after_hours_auto_reply: afterHoursAutoReply,
+				business_days: businessDays,
+				business_hours_start: businessStartTime,
+				business_hours_end: businessEndTime,
+				after_hours_message: afterHoursReplyMessage,
+				after_hours_cooldown_minutes: afterHoursReplyCooldownMinutes
 			})
 			.eq('id', ctx.workspaceId);
 
@@ -282,6 +359,21 @@ export const actions: Actions = {
 	saveNotifications: async ({ request, locals }) => {
 		const ctx = await requireWorkspaceContext(locals);
 		const formData = await request.formData();
+		const scheduleDays = parseScheduleDays(String(formData.get('scheduleDays') ?? ''));
+		const scheduleStartTime = String(formData.get('scheduleStartTime') ?? '');
+		const scheduleEndTime = String(formData.get('scheduleEndTime') ?? '');
+		const scheduleTimezone = String(
+			formData.get('scheduleTimezone') ?? ctx.workspace.timezone
+		).trim();
+
+		if (
+			!scheduleDays?.length ||
+			!isValidScheduleTime(scheduleStartTime) ||
+			!isValidScheduleTime(scheduleEndTime) ||
+			!isValidTimezone(scheduleTimezone)
+		) {
+			return fail(400, { errorMessage: 'Jadwal notifikasi personal tidak valid.' });
+		}
 
 		const { error } = await locals.supabase.from('user_notification_preferences').upsert(
 			{
@@ -290,7 +382,16 @@ export const actions: Actions = {
 				sound_enabled: formData.get('sound_enabled') === '1',
 				desktop_enabled: formData.get('desktop_enabled') === '1',
 				sla_warning_enabled: formData.get('sla_warning_enabled') === '1',
-				daily_digest_enabled: formData.get('daily_digest_enabled') === '1'
+				daily_digest_enabled: formData.get('daily_digest_enabled') === '1',
+				in_app_enabled: formData.get('inAppEnabled') === '1',
+				notify_on_assigned_individual:
+					formData.get('notifyOnAssignedIndividual') === '1',
+				notify_on_assigned_team: formData.get('notifyOnAssignedTeam') === '1',
+				schedule_enabled: formData.get('scheduleEnabled') === '1',
+				schedule_days: scheduleDays,
+				schedule_start: scheduleStartTime,
+				schedule_end: scheduleEndTime,
+				timezone: scheduleTimezone
 			},
 			{ onConflict: 'user_id,workspace_id' }
 		);

@@ -124,6 +124,71 @@ export type Database = {
           },
         ]
       }
+      conversation_mentions: {
+        Row: {
+          conversation_id: number
+          created_at: string
+          id: number
+          is_read: boolean
+          mentioned_by_user_id: string | null
+          mentioned_user_id: string
+          message_id: number
+          workspace_id: number
+        }
+        ComputedFields: never
+        Insert: {
+          conversation_id: number
+          created_at?: string
+          id?: never
+          is_read?: boolean
+          mentioned_by_user_id?: string | null
+          mentioned_user_id: string
+          message_id: number
+          workspace_id: number
+        }
+        Update: {
+          conversation_id?: number
+          created_at?: string
+          id?: never
+          is_read?: boolean
+          mentioned_by_user_id?: string | null
+          mentioned_user_id?: string
+          message_id?: number
+          workspace_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversation_mentions_conversation_id_fkey"
+            columns: ["conversation_id"]
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_mentions_mentioned_by_user_id_fkey"
+            columns: ["mentioned_by_user_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_mentions_mentioned_user_id_fkey"
+            columns: ["mentioned_user_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_mentions_message_id_fkey"
+            columns: ["message_id"]
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversation_mentions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conversations: {
         Row: {
           assigned_agent_id: string | null
@@ -135,6 +200,7 @@ export type Database = {
           id: number
           last_message_at: string
           last_message_preview: string
+          last_auto_reply_at: string | null
           resolved_at: string | null
           status: string
           unread_count: number
@@ -152,6 +218,7 @@ export type Database = {
           id?: never
           last_message_at?: string
           last_message_preview?: string
+          last_auto_reply_at?: string | null
           resolved_at?: string | null
           status?: string
           unread_count?: number
@@ -168,6 +235,7 @@ export type Database = {
           id?: never
           last_message_at?: string
           last_message_preview?: string
+          last_auto_reply_at?: string | null
           resolved_at?: string | null
           status?: string
           unread_count?: number
@@ -273,6 +341,7 @@ export type Database = {
           created_at: string
           external_message_id: string | null
           id: number
+          is_internal: boolean
           is_read: boolean
           order_context: Json | null
           sender_agent_id: string | null
@@ -286,6 +355,7 @@ export type Database = {
           created_at?: string
           external_message_id?: string | null
           id?: never
+          is_internal?: boolean
           is_read?: boolean
           order_context?: Json | null
           sender_agent_id?: string | null
@@ -298,6 +368,7 @@ export type Database = {
           created_at?: string
           external_message_id?: string | null
           id?: never
+          is_internal?: boolean
           is_read?: boolean
           order_context?: Json | null
           sender_agent_id?: string | null
@@ -411,6 +482,7 @@ export type Database = {
           icon_tone: string
           id: number
           name: string
+          round_robin_last_user_id: string | null
           routing_mode: string
           updated_at: string
           workspace_id: number
@@ -423,6 +495,7 @@ export type Database = {
           icon_tone?: string
           id?: never
           name: string
+          round_robin_last_user_id?: string | null
           routing_mode?: string
           updated_at?: string
           workspace_id: number
@@ -434,11 +507,18 @@ export type Database = {
           icon_tone?: string
           id?: never
           name?: string
+          round_robin_last_user_id?: string | null
           routing_mode?: string
           updated_at?: string
           workspace_id?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "teams_round_robin_last_user_id_fkey"
+            columns: ["round_robin_last_user_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "teams_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -452,6 +532,14 @@ export type Database = {
           created_at: string
           daily_digest_enabled: boolean
           desktop_enabled: boolean
+          in_app_enabled: boolean
+          notify_on_assigned_individual: boolean
+          notify_on_assigned_team: boolean
+          schedule_days: number[]
+          schedule_enabled: boolean
+          schedule_end: string
+          schedule_start: string
+          timezone: string
           sla_warning_enabled: boolean
           sound_enabled: boolean
           updated_at: string
@@ -463,6 +551,14 @@ export type Database = {
           created_at?: string
           daily_digest_enabled?: boolean
           desktop_enabled?: boolean
+          in_app_enabled?: boolean
+          notify_on_assigned_individual?: boolean
+          notify_on_assigned_team?: boolean
+          schedule_days?: number[]
+          schedule_enabled?: boolean
+          schedule_end?: string
+          schedule_start?: string
+          timezone?: string
           sla_warning_enabled?: boolean
           sound_enabled?: boolean
           updated_at?: string
@@ -473,6 +569,14 @@ export type Database = {
           created_at?: string
           daily_digest_enabled?: boolean
           desktop_enabled?: boolean
+          in_app_enabled?: boolean
+          notify_on_assigned_individual?: boolean
+          notify_on_assigned_team?: boolean
+          schedule_days?: number[]
+          schedule_enabled?: boolean
+          schedule_end?: string
+          schedule_start?: string
+          timezone?: string
           sla_warning_enabled?: boolean
           sound_enabled?: boolean
           updated_at?: string
@@ -488,6 +592,131 @@ export type Database = {
           },
           {
             foreignKeyName: "user_notification_preferences_workspace_id_fkey"
+            columns: ["workspace_id"]
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: number
+          last_used_at: string | null
+          p256dh: string
+          updated_at: string
+          user_agent: string
+          user_id: string
+          workspace_id: number
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: never
+          last_used_at?: string | null
+          p256dh: string
+          updated_at?: string
+          user_agent?: string
+          user_id: string
+          workspace_id: number
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: never
+          last_used_at?: string | null
+          p256dh?: string
+          updated_at?: string
+          user_agent?: string
+          user_id?: string
+          workspace_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_subscriptions_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "push_subscriptions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_notifications: {
+        Row: {
+          body: string
+          conversation_id: number
+          created_at: string
+          id: number
+          is_read: boolean
+          kind: string
+          message_id: number | null
+          payload: Json
+          read_at: string | null
+          title: string
+          url: string
+          user_id: string
+          workspace_id: number
+        }
+        Insert: {
+          body: string
+          conversation_id: number
+          created_at?: string
+          id?: never
+          is_read?: boolean
+          kind: string
+          message_id?: number | null
+          payload?: Json
+          read_at?: string | null
+          title: string
+          url?: string
+          user_id: string
+          workspace_id: number
+        }
+        Update: {
+          body?: string
+          conversation_id?: number
+          created_at?: string
+          id?: never
+          is_read?: boolean
+          kind?: string
+          message_id?: number | null
+          payload?: Json
+          read_at?: string | null
+          title?: string
+          url?: string
+          user_id?: string
+          workspace_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_notifications_conversation_id_fkey"
+            columns: ["conversation_id"]
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_notifications_message_id_fkey"
+            columns: ["message_id"]
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_notifications_user_id_fkey"
+            columns: ["user_id"]
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_notifications_workspace_id_fkey"
             columns: ["workspace_id"]
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
@@ -594,7 +823,12 @@ export type Database = {
       workspaces: {
         Row: {
           after_hours_auto_reply: boolean
+          after_hours_cooldown_minutes: number
+          after_hours_message: string
           after_hours_schedule: string
+          business_days: number[]
+          business_hours_end: string
+          business_hours_start: string
           created_at: string
           created_by: string | null
           id: number
@@ -608,7 +842,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           after_hours_auto_reply?: boolean
+          after_hours_cooldown_minutes?: number
+          after_hours_message?: string
           after_hours_schedule?: string
+          business_days?: number[]
+          business_hours_end?: string
+          business_hours_start?: string
           created_at?: string
           created_by?: string | null
           id?: never
@@ -621,7 +860,12 @@ export type Database = {
         }
         Update: {
           after_hours_auto_reply?: boolean
+          after_hours_cooldown_minutes?: number
+          after_hours_message?: string
           after_hours_schedule?: string
+          business_days?: number[]
+          business_hours_end?: string
+          business_hours_start?: string
           created_at?: string
           created_by?: string | null
           id?: never
@@ -646,7 +890,13 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      pick_round_robin_agent: {
+        Args: {
+          p_team_id: number
+          p_workspace_id: number
+        }
+        Returns: string | null
+      }
     }
     Enums: {
       [_ in never]: never

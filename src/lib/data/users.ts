@@ -9,6 +9,8 @@ export interface WorkspaceUser {
 	role: UserRole;
 	team: string;
 	status: UserStatus;
+	isActive: boolean;
+	isOwner?: boolean;
 }
 
 export const DUMMY_USERS: WorkspaceUser[] = [
@@ -19,7 +21,9 @@ export const DUMMY_USERS: WorkspaceUser[] = [
 		email: 'raka@chatbre.id',
 		role: 'Admin',
 		team: 'Customer Support',
-		status: 'Online'
+		status: 'Online',
+		isActive: true,
+		isOwner: true
 	},
 	{
 		id: 'usr-citra',
@@ -28,7 +32,8 @@ export const DUMMY_USERS: WorkspaceUser[] = [
 		email: 'citra@chatbre.id',
 		role: 'Supervisor',
 		team: 'Customer Support',
-		status: 'Online'
+		status: 'Online',
+		isActive: true
 	},
 	{
 		id: 'usr-bagas',
@@ -37,7 +42,8 @@ export const DUMMY_USERS: WorkspaceUser[] = [
 		email: 'bagas@chatbre.id',
 		role: 'Agen',
 		team: 'Billing & Finance',
-		status: 'Sibuk'
+		status: 'Sibuk',
+		isActive: true
 	},
 	{
 		id: 'usr-tari',
@@ -46,7 +52,8 @@ export const DUMMY_USERS: WorkspaceUser[] = [
 		email: 'tari@chatbre.id',
 		role: 'Agen',
 		team: 'Sales & Penawaran',
-		status: 'Online'
+		status: 'Online',
+		isActive: true
 	},
 	{
 		id: 'usr-hendra',
@@ -55,7 +62,8 @@ export const DUMMY_USERS: WorkspaceUser[] = [
 		email: 'hendra@chatbre.id',
 		role: 'Agen',
 		team: 'Teknis & Eskalasi',
-		status: 'Offline'
+		status: 'Offline',
+		isActive: true
 	}
 ];
 

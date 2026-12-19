@@ -12,6 +12,8 @@
 		| 'belum-dibaca'
 		| 'WhatsApp'
 		| 'Instagram'
+		| 'Email'
+		| 'Facebook'
 		| 'Web Chat'
 		| 'menunggu'
 		| 'selesai';
@@ -41,6 +43,8 @@
 		{ value: 'belum-dibaca', label: 'Belum Dibaca' },
 		{ value: 'WhatsApp', label: 'Kanal: WhatsApp' },
 		{ value: 'Instagram', label: 'Kanal: Instagram' },
+		{ value: 'Email', label: 'Kanal: Email' },
+		{ value: 'Facebook', label: 'Kanal: Facebook' },
 		{ value: 'Web Chat', label: 'Kanal: Web Chat' },
 		{ value: 'menunggu', label: 'Status: Menunggu' },
 		{ value: 'selesai', label: 'Status: Selesai' }
@@ -54,7 +58,7 @@
 
 <section aria-label="Daftar Percakapan" class={cn('flex h-full min-h-0 flex-col', className)}>
 	<!-- Search Kotak Masuk & Filter Icon (height aligned with ChatRoom header) -->
-	<div class="flex h-16 shrink-0 items-center gap-gutter-sm border-b border-border">
+	<div class="flex min-h-[57px] shrink-0 items-center gap-gutter-sm border-b border-border">
 		<label class="relative flex flex-1 items-center">
 			<span class="sr-only">Cari kotak masuk</span>
 			<Icon
@@ -149,14 +153,14 @@
 						onclick={() => onSelect(chat.id)}
 						aria-pressed={isSelected}
 						class={cn(
-							'group flex w-full cursor-pointer items-start gap-2.5 rounded-lg p-2.5 text-left transition-colors duration-state-change ease-state-change',
+							'group flex w-full cursor-pointer items-start gap-2 rounded-lg p-2 text-left transition-colors duration-state-change ease-state-change',
 							isSelected
 								? 'bg-conversation-active'
 								: 'bg-transparent hover:bg-surface-bright/55'
 						)}
 					>
 						<div class="relative shrink-0">
-							<Avatar.Root class="size-10">
+							<Avatar.Root class="size-9">
 								{#if chat.avatarUrl}
 									<Avatar.Image src={chat.avatarUrl} alt={chat.name} />
 								{/if}
@@ -195,30 +199,39 @@
 								<Badge
 									variant={channelVariant}
 									class={cn(
+										'max-w-[155px] truncate',
 										isSelected &&
 											channelVariant === 'brand' &&
 											'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
 									)}
 								>
-									{chat.channel}
+									<span class="truncate">{chat.channelAccountName || chat.channel}</span>
 								</Badge>
 
-								{#if chat.unreadCount > 0}
-									<Badge
-										variant="brand"
-										class={cn(
-											'px-1.5 tabular-nums',
-											isSelected &&
-												'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
-										)}
-									>
-										{chat.unreadCount}
-									</Badge>
-								{:else if chat.status === 'menunggu'}
-									<Badge variant="warning">Menunggu</Badge>
-								{:else if chat.status === 'selesai'}
-									<span class="type-label-sm text-muted-foreground">Selesai</span>
-								{/if}
+								<div class="flex shrink-0 items-center gap-1">
+									{#if (chat.unreadMentionCount ?? 0) > 0}
+										<Badge variant="brand" class="px-1.5" title="Anda disebutkan">
+											@{chat.unreadMentionCount}
+										</Badge>
+									{/if}
+
+									{#if chat.unreadCount > 0}
+										<Badge
+											variant="brand"
+											class={cn(
+												'px-1.5 tabular-nums',
+												isSelected &&
+													'bg-conversation-active-avatar text-conversation-active-avatar-foreground'
+											)}
+										>
+											{chat.unreadCount}
+										</Badge>
+									{:else if chat.status === 'menunggu'}
+										<Badge variant="warning">Menunggu</Badge>
+									{:else if chat.status === 'selesai'}
+										<span class="type-label-sm text-muted-foreground">Selesai</span>
+									{/if}
+								</div>
 							</div>
 						</div>
 					</button>

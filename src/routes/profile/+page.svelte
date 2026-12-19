@@ -8,6 +8,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import type { ProfileData } from '#lib/data/settings.js';
 	import { statusBadgeVariant } from '#lib/data/users.js';
 	import type { PageProps } from './$types';
@@ -38,9 +39,9 @@
 	];
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<h1 class="type-headline-md text-foreground">Profile</h1>
+<div class="flex flex-col gap-gutter-md">
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<h1 class="type-title-lg text-foreground">Profile</h1>
 		{#if savedNotice}
 			<Badge variant="success" class="h-8 px-3">
 				<Icon icon="material-symbols:check-circle-outline" class="size-3.5" aria-hidden="true" />
@@ -56,10 +57,10 @@
 		</div>
 	{/if}
 
-	<div class="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
+	<div class="grid grid-cols-1 items-start gap-gutter-md lg:grid-cols-12">
 		<!-- Left Column: Identity & Performance Summary -->
 		<div class="min-w-0 lg:col-span-4">
-			<Card.Root class="items-center gap-gutter-lg p-gutter-xl text-center">
+			<Card.Root class="items-center gap-gutter-md p-gutter-lg text-center">
 				<div class="relative">
 					<Avatar.Root class="size-24 border border-border">
 						<Avatar.Fallback class="type-headline-lg">{initials}</Avatar.Fallback>
@@ -77,15 +78,15 @@
 				</div>
 
 				<div class="grid w-full grid-cols-3 gap-gutter-sm border-t border-border pt-gutter-md">
-					<div class="flex flex-col items-center rounded-md bg-muted p-2.5">
+					<div class="flex flex-col items-center rounded-md bg-muted p-2">
 						<span class="type-title-lg text-foreground tabular-nums">{data.profile.stats.resolved}</span>
 						<span class="type-label-sm text-muted-foreground">Selesai</span>
 					</div>
-					<div class="flex flex-col items-center rounded-md bg-muted p-2.5">
+					<div class="flex flex-col items-center rounded-md bg-muted p-2">
 						<span class="type-title-lg text-foreground tabular-nums">{data.profile.stats.rating}</span>
 						<span class="type-label-sm text-muted-foreground">Rating</span>
 					</div>
-					<div class="flex flex-col items-center rounded-md bg-muted p-2.5">
+					<div class="flex flex-col items-center rounded-md bg-muted p-2">
 						<span class="type-title-lg text-foreground tabular-nums">{data.profile.stats.responseTime}</span>
 						<span class="type-label-sm text-muted-foreground">Respon</span>
 					</div>
@@ -94,8 +95,8 @@
 		</div>
 
 		<!-- Right Column: Personal Info & Security -->
-		<div class="flex flex-col gap-gutter-lg lg:col-span-8">
-			<Card.Root class="gap-gutter-lg p-gutter-xl">
+		<div class="flex flex-col gap-gutter-md lg:col-span-8">
+			<Card.Root class="gap-gutter-md p-gutter-lg">
 				<form
 					method="POST"
 					action="?/save"
@@ -112,7 +113,7 @@
 							await update({ reset: false });
 						};
 					}}
-					class="flex flex-col gap-gutter-lg"
+					class="flex flex-col gap-gutter-md"
 				>
 					<input type="hidden" name="status" value={status} />
 
@@ -124,13 +125,28 @@
 							</p>
 						</div>
 
-						<Button type="submit" disabled={isSaving} class="type-label-lg">
-							<Icon icon="material-symbols:save-outline" data-icon="inline-start" aria-hidden="true" />
-							{isSaving ? 'Menyimpan...' : 'Simpan Profil'}
-						</Button>
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										type="submit"
+										size="icon"
+										disabled={isSaving}
+										aria-label={isSaving ? 'Menyimpan profil' : 'Simpan Profil'}
+										title={isSaving ? 'Menyimpan profil' : 'Simpan Profil'}
+									>
+										<Icon icon="material-symbols:save-outline" class="size-[18px]" aria-hidden="true" />
+									</Button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content side="bottom" sideOffset={6}>
+								<span>{isSaving ? 'Menyimpan...' : 'Simpan Profil'}</span>
+							</Tooltip.Content>
+						</Tooltip.Root>
 					</div>
 
-					<div class="grid grid-cols-1 gap-gutter-lg md:grid-cols-2">
+					<div class="grid grid-cols-1 gap-gutter-md md:grid-cols-2">
 						<div class="flex flex-col gap-1.5">
 							<Label for="profile-name" class="type-label-md">Nama Lengkap</Label>
 							<Input id="profile-name" name="fullName" bind:value={fullName} required />
@@ -170,10 +186,10 @@
 				</form>
 			</Card.Root>
 
-			<Card.Root class="gap-gutter-md p-gutter-xl">
+			<Card.Root class="gap-gutter-md p-gutter-lg">
 				<h2 class="type-title-lg text-foreground">Keamanan Akun</h2>
 
-				<div class="flex flex-wrap items-center justify-between gap-4 rounded-md border border-border bg-muted p-3.5">
+				<div class="flex flex-wrap items-center justify-between gap-4 rounded-md border border-border bg-muted p-3">
 					<div class="flex flex-col">
 						<span class="type-label-lg text-foreground">Kata Sandi Akun</span>
 						<span class="type-body-sm text-muted-foreground">

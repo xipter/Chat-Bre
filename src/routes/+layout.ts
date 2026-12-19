@@ -35,6 +35,7 @@ export const load: LayoutLoad = async ({ fetch, data, depends }) => {
 		supabase,
 		claims,
 		shellUser: data.shellUser,
-		inboxUnreadTotal: data.inboxUnreadTotal
+		inboxUnreadTotal: data.inboxUnreadTotal,
+		notificationContext: data.notificationContext
 	};
 };

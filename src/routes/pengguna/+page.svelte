@@ -10,6 +10,8 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
+	import { cn } from '#lib/utils.js';
 	import {
 		roleBadgeVariant,
 		statusBadgeVariant,
@@ -20,9 +22,10 @@
 
 	let { data, form }: PageProps = $props();
 
-	let activeTab = $state<'semua' | 'Admin' | 'Supervisor' | 'Agen'>('semua');
+	let activeTab = $state<'semua' | 'Admin' | 'Supervisor' | 'Agen' | 'Nonaktif'>('semua');
 	let isSubmitting = $state(false);
 	let successNotice = $state('');
+	let dismissFormError = $state(false);
 
 	let inviteOpen = $state(false);
 	let inviteName = $state('');
@@ -33,8 +36,15 @@
 
 	let editOpen = $state(false);
 	let editingUserId = $state<string | null>(null);
+	let editName = $state('');
 	let editRole = $state<UserRole>('Agen');
 	let editTeamId = $state('');
+
+	let toggleOpen = $state(false);
+	let togglingUserId = $state<string | null>(null);
+
+	let deleteOpen = $state(false);
+	let deletingUserId = $state<string | null>(null);
 
 	const roleOptions: { value: UserRole; label: string }[] = [
 		{ value: 'Admin', label: 'Admin' },
@@ -48,10 +58,17 @@
 	let adminCount = $derived(users.filter((u) => u.role === 'Admin').length);
 	let supervisorCount = $derived(users.filter((u) => u.role === 'Supervisor').length);
 	let agentCount = $derived(users.filter((u) => u.role === 'Agen').length);
-	let filteredUsers = $derived(
-		activeTab === 'semua' ? users : users.filter((u) => u.role === activeTab)
-	);
+	let inactiveCount = $derived(users.filter((u) => !u.isActive).length);
+
+	let filteredUsers = $derived.by(() => {
+		if (activeTab === 'semua') return users;
+		if (activeTab === 'Nonaktif') return users.filter((u) => !u.isActive);
+		return users.filter((u) => u.role === activeTab);
+	});
+
 	let editingUser = $derived(users.find((u) => u.id === editingUserId) ?? null);
+	let togglingUser = $derived(users.find((u) => u.id === togglingUserId) ?? null);
+	let deletingUser = $derived(users.find((u) => u.id === deletingUserId) ?? null);
 
 	let inviteTeamLabel = $derived(
 		teamOptions.find((t) => t.value === inviteTeamId)?.label ?? 'Pilih Team'
@@ -59,6 +76,28 @@
 	let editTeamLabel = $derived(
 		teamOptions.find((t) => t.value === editTeamId)?.label ?? 'Pilih Team'
 	);
+
+	let inviteErrorMessage = $derived(
+		!dismissFormError && form?.action === 'invite' ? (form.errorMessage ?? '') : ''
+	);
+	let editErrorMessage = $derived(
+		!dismissFormError && form?.action === 'updateRole' ? (form.errorMessage ?? '') : ''
+	);
+	let toggleErrorMessage = $derived(
+		!dismissFormError && form?.action === 'toggleActive' ? (form.errorMessage ?? '') : ''
+	);
+	let deleteErrorMessage = $derived(
+		!dismissFormError && form?.action === 'deleteUser' ? (form.errorMessage ?? '') : ''
+	);
+	let pageErrorMessage = $derived(
+		!dismissFormError && !inviteOpen && !editOpen && !toggleOpen && !deleteOpen
+			? (form?.errorMessage ?? '')
+			: ''
+	);
+
+	function clearFormError() {
+		dismissFormError = true;
+	}
 
 	function showSuccess(message: string) {
 		successNotice = message;
@@ -68,6 +107,7 @@
 	}
 
 	function openInviteDialog() {
+		dismissFormError = true;
 		inviteName = '';
 		inviteEmail = '';
 		invitePassword = '';
@@ -76,19 +116,33 @@
 		inviteOpen = true;
 	}
 
-	function openEditRole(user: WorkspaceUser) {
+	function openEditUser(user: WorkspaceUser) {
+		dismissFormError = true;
 		editingUserId = user.id;
+		editName = user.name;
 		editRole = user.role;
 		editTeamId = data.teams.find((t) => t.name === user.team)?.id ?? data.teams[0]?.id ?? '';
 		editOpen = true;
 	}
+
+	function openToggleActive(user: WorkspaceUser) {
+		dismissFormError = true;
+		togglingUserId = user.id;
+		toggleOpen = true;
+	}
+
+	function openDeleteUser(user: WorkspaceUser) {
+		dismissFormError = true;
+		deletingUserId = user.id;
+		deleteOpen = true;
+	}
 </script>
 
-<div class="flex flex-col gap-gutter-lg">
+<div class="flex flex-col gap-gutter-md">
 	<!-- Page Header + Filter Tabs & Invite Bar -->
-	<div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-md">
-		<div class="flex flex-wrap items-center gap-gutter-lg">
-			<h1 class="type-headline-md text-foreground">Pengguna</h1>
+	<div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-border pb-gutter-sm">
+		<div class="flex flex-wrap items-center gap-gutter-sm">
+			<h1 class="type-title-lg text-foreground">Pengguna</h1>
 
 			<Tabs.Root bind:value={activeTab}>
 				<Tabs.List aria-label="Filter peran pengguna">
@@ -116,29 +170,49 @@
 							{agentCount}
 						</Badge>
 					</Tabs.Trigger>
+					<Tabs.Trigger value="Nonaktif">
+						<span>Nonaktif</span>
+						<Badge variant={activeTab === 'Nonaktif' ? 'brand' : 'outline'} class="px-1.5 tabular-nums">
+							{inactiveCount}
+						</Badge>
+					</Tabs.Trigger>
 				</Tabs.List>
 			</Tabs.Root>
 		</div>
 
 		{#if data.canManageUsers}
-			<Button onclick={openInviteDialog} class="type-label-lg">
-				<Icon icon="material-symbols:person-add-outline" data-icon="inline-start" aria-hidden="true" />
-				Undang Pengguna
-			</Button>
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							size="icon"
+							onclick={openInviteDialog}
+							aria-label="Undang Pengguna"
+							title="Undang Pengguna"
+						>
+							<Icon icon="material-symbols:person-add-outline" class="size-[18px]" aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content side="bottom" sideOffset={6}>
+					<span>Undang Pengguna</span>
+				</Tooltip.Content>
+			</Tooltip.Root>
 		{/if}
 	</div>
 
 	{#if successNotice}
 		<div role="status" class="flex items-center gap-2 rounded-md bg-success-container px-gutter-lg py-2.5 text-success-container-foreground">
-			<Icon icon="material-symbols:check-circle-outline" class="size-4" aria-hidden="true" />
+			<Icon icon="material-symbols:check-circle-outline" class="size-4 shrink-0" aria-hidden="true" />
 			<span class="type-body-sm">{successNotice}</span>
 		</div>
 	{/if}
 
-	{#if form?.errorMessage}
+	{#if pageErrorMessage}
 		<div role="alert" class="flex items-center gap-2 rounded-md bg-destructive-container px-gutter-lg py-2.5 text-destructive-container-foreground">
-			<Icon icon="material-symbols:error-outline" class="size-4" aria-hidden="true" />
-			<span class="type-body-sm">{form.errorMessage}</span>
+			<Icon icon="material-symbols:error-outline" class="size-4 shrink-0" aria-hidden="true" />
+			<span class="type-body-sm">{pageErrorMessage}</span>
 		</div>
 	{/if}
 
@@ -147,54 +221,112 @@
 		<Table.Root>
 			<Table.Header>
 				<Table.Row class="border-b border-border bg-muted hover:bg-muted">
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Pengguna</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Peran</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Team</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-muted-foreground">Status</Table.Head>
-					<Table.Head class="type-label-md px-gutter-lg py-3.5 text-right text-muted-foreground">Aksi</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Pengguna</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Peran</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Team</Table.Head>
+					<Table.Head class="type-label-md px-gutter-lg py-3 text-muted-foreground">Status</Table.Head>
+					{#if data.canManageUsers}
+						<Table.Head class="type-label-md px-gutter-lg py-3 text-right text-muted-foreground">Aksi</Table.Head>
+					{/if}
 				</Table.Row>
 			</Table.Header>
 
 			<Table.Body>
-				{#each filteredUsers as user (user.id)}
-					<Table.Row class="border-b border-border transition-colors duration-state-change hover:bg-muted">
-						<Table.Cell class="px-gutter-lg py-3.5">
-							<div class="flex items-center gap-gutter-md">
-								<Avatar.Root class="size-10 shrink-0">
-									<Avatar.Fallback class="type-label-md">{user.initials}</Avatar.Fallback>
-								</Avatar.Root>
-								<div class="flex flex-col">
-									<span class="type-title-md text-foreground">{user.name}</span>
-									<span class="type-body-sm text-muted-foreground">{user.email}</span>
-								</div>
-							</div>
-						</Table.Cell>
-
-						<Table.Cell class="px-gutter-lg py-3.5">
-							<Badge variant={roleBadgeVariant(user.role)} class="px-2.5 py-1">
-								{user.role}
-							</Badge>
-						</Table.Cell>
-
-						<Table.Cell class="px-gutter-lg py-3.5">
-							<span class="type-body-md text-foreground">{user.team}</span>
-						</Table.Cell>
-
-						<Table.Cell class="px-gutter-lg py-3.5">
-							<Badge variant={statusBadgeVariant(user.status)} class="px-2.5 py-1">
-								{user.status}
-							</Badge>
-						</Table.Cell>
-
-						<Table.Cell class="px-gutter-lg py-3.5 text-right">
-							{#if data.canManageUsers}
-								<Button variant="secondary" size="sm" onclick={() => openEditRole(user)}>
-									Atur Peran
-								</Button>
-							{/if}
+				{#if filteredUsers.length === 0}
+					<Table.Row>
+						<Table.Cell colspan={data.canManageUsers ? 5 : 4} class="py-10 text-center">
+							<p class="type-body-md text-muted-foreground">
+								Tidak ada pengguna pada kategori ini.
+							</p>
 						</Table.Cell>
 					</Table.Row>
-				{/each}
+				{:else}
+					{#each filteredUsers as user (user.id)}
+						{@const isSelf = user.id === data.currentUserId}
+						{@const canDisableOrDelete = data.canManageUsers && !isSelf && !user.isOwner}
+						<Table.Row class="border-b border-border transition-colors duration-state-change hover:bg-muted">
+							<Table.Cell class="px-gutter-lg py-2.5">
+								<div class={cn('flex items-center gap-gutter-md', !user.isActive && 'opacity-65')}>
+									<Avatar.Root class="size-10 shrink-0">
+										<Avatar.Fallback class="type-label-md">{user.initials}</Avatar.Fallback>
+									</Avatar.Root>
+									<div class="flex flex-col">
+										<div class="flex items-center gap-2">
+											<span class="type-title-md text-foreground">{user.name}</span>
+											{#if user.isOwner}
+												<Badge variant="outline" class="px-2">Owner</Badge>
+											{/if}
+											{#if isSelf}
+												<Badge variant="muted" class="px-2">Anda</Badge>
+											{/if}
+										</div>
+										<span class="type-body-sm text-muted-foreground">{user.email}</span>
+									</div>
+								</div>
+							</Table.Cell>
+
+							<Table.Cell class="px-gutter-lg py-2.5">
+								<Badge variant={roleBadgeVariant(user.role)} class="px-2.5 py-1">
+									{user.role}
+								</Badge>
+							</Table.Cell>
+
+							<Table.Cell class="px-gutter-lg py-2.5">
+								<span class="type-body-md text-foreground">{user.team}</span>
+							</Table.Cell>
+
+							<Table.Cell class="px-gutter-lg py-2.5">
+								{#if user.isActive}
+									<Badge variant={statusBadgeVariant(user.status)} class="px-2.5 py-1">
+										{user.status}
+									</Badge>
+								{:else}
+									<Badge variant="destructive" class="px-2.5 py-1">
+										Nonaktif
+									</Badge>
+								{/if}
+							</Table.Cell>
+
+							{#if data.canManageUsers}
+								<Table.Cell class="px-gutter-lg py-2.5 text-right">
+									<div class="inline-flex items-center justify-end gap-2">
+										<Button variant="secondary" size="sm" onclick={() => openEditUser(user)}>
+											<Icon icon="material-symbols:edit-outline" data-icon="inline-start" aria-hidden="true" />
+											Edit
+										</Button>
+
+										{#if canDisableOrDelete}
+											<Button
+												variant={user.isActive ? 'outline' : 'secondary'}
+												size="sm"
+												onclick={() => openToggleActive(user)}
+											>
+												<Icon
+													icon={user.isActive
+														? 'material-symbols:person-off-outline'
+														: 'material-symbols:person-check-outline'}
+													data-icon="inline-start"
+													aria-hidden="true"
+												/>
+												{user.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+											</Button>
+
+											<Button
+												variant="destructive"
+												size="icon-sm"
+												aria-label={`Hapus ${user.name}`}
+												title={`Hapus ${user.name}`}
+												onclick={() => openDeleteUser(user)}
+											>
+												<Icon icon="material-symbols:delete-outline" class="size-4" aria-hidden="true" />
+											</Button>
+										{/if}
+									</div>
+								</Table.Cell>
+							{/if}
+						</Table.Row>
+					{/each}
+				{/if}
 			</Table.Body>
 		</Table.Root>
 	</div>
@@ -215,13 +347,14 @@
 			action="?/invite"
 			use:enhance={() => {
 				isSubmitting = true;
+				dismissFormError = false;
 				return async ({ result, update }) => {
 					isSubmitting = false;
 					if (result.type === 'success') {
 						inviteOpen = false;
 						showSuccess('Akun anggota tim berhasil dibuat dan ditambahkan ke workspace.');
 					}
-					await update();
+					await update({ reset: result.type === 'success' });
 				};
 			}}
 			class="flex flex-col gap-gutter-md"
@@ -229,12 +362,23 @@
 			<input type="hidden" name="role" value={inviteRole} />
 			<input type="hidden" name="teamId" value={inviteTeamId} />
 
+			{#if inviteErrorMessage}
+				<div
+					role="alert"
+					class="flex items-center gap-2 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
+				>
+					<Icon icon="material-symbols:error-outline" class="size-4 shrink-0" aria-hidden="true" />
+					<span class="type-body-sm">{inviteErrorMessage}</span>
+				</div>
+			{/if}
+
 			<div class="flex flex-col gap-1.5">
 				<Label for="invite-name" class="type-label-md">Nama Lengkap</Label>
 				<Input
 					id="invite-name"
 					name="name"
 					bind:value={inviteName}
+					oninput={clearFormError}
 					placeholder="Contoh: Dewi Anggraini"
 					required
 				/>
@@ -247,6 +391,7 @@
 					name="email"
 					type="email"
 					bind:value={inviteEmail}
+					oninput={clearFormError}
 					placeholder="nama@chatbre.id"
 					required
 				/>
@@ -259,6 +404,7 @@
 					name="password"
 					type="password"
 					bind:value={invitePassword}
+					oninput={clearFormError}
 					placeholder="Minimal 8 karakter"
 					required
 				/>
@@ -308,13 +454,13 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<!-- Edit Role Dialog -->
+<!-- Edit User Dialog -->
 <Dialog.Root bind:open={editOpen}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title class="type-title-lg">Atur Peran — {editingUser?.name ?? ''}</Dialog.Title>
+			<Dialog.Title class="type-title-lg">Edit Pengguna — {editingUser?.name ?? ''}</Dialog.Title>
 			<Dialog.Description class="type-body-sm text-muted-foreground">
-				Perbarui hak akses peran dan penempatan tim pengguna.
+				Perbarui nama, hak akses peran, dan penempatan tim pengguna.
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -324,13 +470,14 @@
 				action="?/updateRole"
 				use:enhance={() => {
 					isSubmitting = true;
+					dismissFormError = false;
 					return async ({ result, update }) => {
 						isSubmitting = false;
 						if (result.type === 'success') {
 							editOpen = false;
-							showSuccess('Peran dan penempatan tim berhasil diperbarui.');
+							showSuccess('Data pengguna berhasil diperbarui.');
 						}
-						await update();
+						await update({ reset: result.type === 'success' });
 					};
 				}}
 				class="flex flex-col gap-gutter-md"
@@ -339,9 +486,35 @@
 				<input type="hidden" name="role" value={editRole} />
 				<input type="hidden" name="teamId" value={editTeamId} />
 
+				{#if editErrorMessage}
+					<div
+						role="alert"
+						class="flex items-center gap-2 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
+					>
+						<Icon icon="material-symbols:error-outline" class="size-4 shrink-0" aria-hidden="true" />
+						<span class="type-body-sm">{editErrorMessage}</span>
+					</div>
+				{/if}
+
+				<div class="flex flex-col gap-1.5">
+					<Label for="edit-name" class="type-label-md">Nama Lengkap</Label>
+					<Input
+						id="edit-name"
+						name="name"
+						bind:value={editName}
+						oninput={clearFormError}
+						required
+					/>
+				</div>
+
 				<div class="flex flex-col gap-1.5">
 					<Label class="type-label-md">Peran</Label>
-					<Select.Root type="single" items={roleOptions} bind:value={editRole}>
+					<Select.Root
+						type="single"
+						items={roleOptions}
+						bind:value={editRole}
+						disabled={editingUser.isOwner}
+					>
 						<Select.Trigger>
 							<span>{editRole}</span>
 						</Select.Trigger>
@@ -353,6 +526,11 @@
 							</Select.Group>
 						</Select.Content>
 					</Select.Root>
+					{#if editingUser.isOwner}
+						<span class="type-body-sm text-muted-foreground">
+							Peran Owner workspace tidak dapat diubah.
+						</span>
+					{/if}
 				</div>
 
 				<div class="flex flex-col gap-1.5">
@@ -375,6 +553,128 @@
 					<Button type="button" variant="secondary" onclick={() => (editOpen = false)}>Batal</Button>
 					<Button type="submit" disabled={isSubmitting}>
 						{isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Disable / Activate User Dialog -->
+<Dialog.Root bind:open={toggleOpen}>
+	<Dialog.Content>
+		{#if togglingUser}
+			{@const nextActive = !togglingUser.isActive}
+			<Dialog.Header>
+				<Dialog.Title class="type-title-lg">
+					{nextActive ? 'Aktifkan Pengguna' : 'Nonaktifkan Pengguna'}
+				</Dialog.Title>
+				<Dialog.Description class="type-body-sm text-muted-foreground">
+					{#if nextActive}
+						Aktifkan kembali akun <strong>{togglingUser.name}</strong> ({togglingUser.email}) agar dapat masuk ke workspace Chat Bre.
+					{:else}
+						Nonaktifkan akun <strong>{togglingUser.name}</strong> ({togglingUser.email})? Pengguna tidak akan dapat masuk hingga diaktifkan kembali.
+					{/if}
+				</Dialog.Description>
+			</Dialog.Header>
+
+			<form
+				method="POST"
+				action="?/toggleActive"
+				use:enhance={() => {
+					isSubmitting = true;
+					dismissFormError = false;
+					return async ({ result, update }) => {
+						isSubmitting = false;
+						if (result.type === 'success') {
+							toggleOpen = false;
+							showSuccess(
+								nextActive
+									? 'Akun pengguna berhasil diaktifkan kembali.'
+									: 'Akun pengguna berhasil dinonaktifkan.'
+							);
+						}
+						await update({ reset: false });
+					};
+				}}
+				class="flex flex-col gap-gutter-md"
+			>
+				<input type="hidden" name="userId" value={togglingUser.id} />
+				<input type="hidden" name="nextActive" value={nextActive ? '1' : '0'} />
+
+				{#if toggleErrorMessage}
+					<div
+						role="alert"
+						class="flex items-center gap-2 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
+					>
+						<Icon icon="material-symbols:error-outline" class="size-4 shrink-0" aria-hidden="true" />
+						<span class="type-body-sm">{toggleErrorMessage}</span>
+					</div>
+				{/if}
+
+				<Dialog.Footer class="pt-2">
+					<Button type="button" variant="secondary" onclick={() => (toggleOpen = false)}>Batal</Button>
+					<Button
+						type="submit"
+						variant={nextActive ? 'default' : 'destructive'}
+						disabled={isSubmitting}
+					>
+						{isSubmitting
+							? 'Memproses...'
+							: nextActive
+								? 'Ya, Aktifkan'
+								: 'Ya, Nonaktifkan'}
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
+
+<!-- Delete User Confirmation Dialog -->
+<Dialog.Root bind:open={deleteOpen}>
+	<Dialog.Content>
+		{#if deletingUser}
+			<Dialog.Header>
+				<Dialog.Title class="type-title-lg">Hapus Pengguna</Dialog.Title>
+				<Dialog.Description class="type-body-sm text-muted-foreground">
+					Apakah Anda yakin ingin menghapus <strong>{deletingUser.name}</strong> ({deletingUser.email}) dari workspace? Tindakan ini tidak dapat dibatalkan.
+				</Dialog.Description>
+			</Dialog.Header>
+
+			<form
+				method="POST"
+				action="?/deleteUser"
+				use:enhance={() => {
+					isSubmitting = true;
+					dismissFormError = false;
+					return async ({ result, update }) => {
+						isSubmitting = false;
+						if (result.type === 'success') {
+							deleteOpen = false;
+							showSuccess('Pengguna berhasil dihapus dari workspace.');
+						}
+						await update({ reset: false });
+					};
+				}}
+				class="flex flex-col gap-gutter-md"
+			>
+				<input type="hidden" name="userId" value={deletingUser.id} />
+
+				{#if deleteErrorMessage}
+					<div
+						role="alert"
+						class="flex items-center gap-2 rounded-md bg-destructive-container px-3.5 py-2.5 text-destructive-container-foreground"
+					>
+						<Icon icon="material-symbols:error-outline" class="size-4 shrink-0" aria-hidden="true" />
+						<span class="type-body-sm">{deleteErrorMessage}</span>
+					</div>
+				{/if}
+
+				<Dialog.Footer class="pt-2">
+					<Button type="button" variant="secondary" onclick={() => (deleteOpen = false)}>Batal</Button>
+					<Button type="submit" variant="destructive" disabled={isSubmitting}>
+						{isSubmitting ? 'Menghapus...' : 'Ya, Hapus Pengguna'}
 					</Button>
 				</Dialog.Footer>
 			</form>

@@ -17,10 +17,21 @@ import {
 	isWorkspaceManager,
 	requireWorkspaceContext
 } from '#lib/server/workspace.js';
+import { createAdminClient } from '#lib/server/supabase.js';
+import { enqueuePairing } from '#lib/server/whatsapp/repository.js';
 import { isValidScheduleTime, parseScheduleDays } from '#lib/utils/work-hours.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const VALID_PROVIDERS = new Set<ChannelProvider>(['whatsapp', 'email', 'instagram', 'facebook']);
+const CHANNEL_CONNECTION_STATUSES = new Set<ConnectedChannel['connectionStatus']>([
+	'disconnected',
+	'qr_pending',
+	'connecting',
+	'connected',
+	'reconnecting',
+	'logged_out',
+	'error'
+]);
 const VALID_TIMEZONES = new Set<string>(timezones.map((item) => item.value));
 const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
 
@@ -100,7 +111,16 @@ export const load: PageServerLoad = async ({ locals }) => {
 			assignedTeam: ch.assigned_team_id
 				? (teamNameById.get(ch.assigned_team_id) ?? 'Belum ditugaskan')
 				: 'Belum ditugaskan',
-			connected: ch.is_connected
+			connected: ch.provider === 'whatsapp' ? ch.connection_status === 'connected' : ch.is_connected,
+			connectionStatus: CHANNEL_CONNECTION_STATUSES.has(
+				ch.connection_status as ConnectedChannel['connectionStatus']
+			)
+				? (ch.connection_status as ConnectedChannel['connectionStatus'])
+				: ch.is_connected
+					? 'connected'
+					: 'disconnected',
+			lastConnectedAt: ch.last_connected_at,
+			lastErrorCode: ch.last_error_code
 		}));
 
 	const odooRow = odooRes.data;
@@ -226,19 +246,43 @@ export const actions: Actions = {
 		const provider = String(formData.get('provider') ?? 'whatsapp') as ChannelProvider;
 		const accountName = String(formData.get('accountName') ?? '').trim();
 		const identifier = String(formData.get('identifier') ?? '').trim();
-		const teamId = Number(formData.get('assignedTeamId'));
+		const rawTeamId = String(formData.get('assignedTeamId') ?? '').trim();
+		const teamId = rawTeamId ? Number(rawTeamId) : null;
 
-		if (!VALID_PROVIDERS.has(provider) || !accountName || !identifier) {
-			return fail(400, { errorMessage: 'Lengkapi jenis kanal, nama akun, dan identitas akun.' });
+		if (!VALID_PROVIDERS.has(provider) || !accountName || (provider !== 'whatsapp' && !identifier)) {
+			return fail(400, {
+				errorMessage:
+					provider === 'whatsapp'
+						? 'Nama akun WhatsApp wajib diisi.'
+						: 'Lengkapi jenis kanal, nama akun, dan identitas akun.'
+			});
+		}
+
+		if (rawTeamId && (!Number.isInteger(teamId) || (teamId ?? 0) <= 0)) {
+			return fail(400, { errorMessage: 'Team tujuan tidak valid.' });
+		}
+
+		if (teamId !== null) {
+			const { data: team, error: teamError } = await locals.supabase
+				.from('teams')
+				.select('id')
+				.eq('id', teamId)
+				.eq('workspace_id', ctx.workspaceId)
+				.maybeSingle();
+			if (teamError || !team) {
+				return fail(400, { errorMessage: 'Team tujuan tidak ditemukan di workspace ini.' });
+			}
 		}
 
 		const { error } = await locals.supabase.from('channels').insert({
 			workspace_id: ctx.workspaceId,
 			provider,
 			account_name: accountName,
-			identifier,
-			assigned_team_id: Number.isInteger(teamId) && teamId > 0 ? teamId : null,
-			is_connected: true
+			identifier: provider === 'whatsapp' ? '' : identifier,
+			assigned_team_id: teamId,
+			is_connected: provider !== 'whatsapp',
+			connection_status: provider === 'whatsapp' ? 'disconnected' : 'connected',
+			is_enabled: true
 		});
 
 		if (error) {
@@ -246,6 +290,43 @@ export const actions: Actions = {
 		}
 
 		return { saved: true };
+	},
+
+	generateWhatsappQr: async ({ request, locals }) => {
+		const ctx = await requireWorkspaceContext(locals);
+		if (!isWorkspaceAdmin(ctx.role)) {
+			return fail(403, { errorMessage: 'Hanya Admin yang dapat memasangkan akun WhatsApp.' });
+		}
+
+		const formData = await request.formData();
+		const channelId = Number(formData.get('channelId'));
+		if (!Number.isInteger(channelId) || channelId <= 0) {
+			return fail(400, { errorMessage: 'Kanal WhatsApp tidak valid.' });
+		}
+
+		const { data: channel, error: channelError } = await locals.supabase
+			.from('channels')
+			.select('id, provider')
+			.eq('id', channelId)
+			.eq('workspace_id', ctx.workspaceId)
+			.maybeSingle();
+
+		if (channelError) {
+			return fail(500, { errorMessage: 'Gagal memeriksa kanal WhatsApp.' });
+		}
+		if (!channel || channel.provider !== 'whatsapp') {
+			return fail(404, { errorMessage: 'Kanal WhatsApp tidak ditemukan.' });
+		}
+
+		try {
+			await enqueuePairing(createAdminClient(), channel.id, ctx.userId);
+		} catch {
+			return fail(503, {
+				errorMessage: 'Permintaan pairing tidak dapat dikirim ke worker WhatsApp.'
+			});
+		}
+
+		return { pairingStarted: true, channelId };
 	},
 
 	toggleChannel: async ({ request, locals }) => {
@@ -260,6 +341,21 @@ export const actions: Actions = {
 
 		if (!Number.isInteger(channelId) || channelId <= 0) {
 			return fail(400, { errorMessage: 'Kanal tidak valid.' });
+		}
+
+		const { data: channel, error: channelError } = await locals.supabase
+			.from('channels')
+			.select('provider')
+			.eq('id', channelId)
+			.eq('workspace_id', ctx.workspaceId)
+			.maybeSingle();
+		if (channelError || !channel) {
+			return fail(404, { errorMessage: 'Kanal tidak ditemukan.' });
+		}
+		if (channel.provider === 'whatsapp') {
+			return fail(400, {
+				errorMessage: 'Status WhatsApp hanya berubah setelah pairing melalui QR berhasil.'
+			});
 		}
 
 		const { error } = await locals.supabase

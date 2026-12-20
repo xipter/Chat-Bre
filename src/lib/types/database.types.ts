@@ -14,10 +14,15 @@ export type Database = {
           account_name: string
           assigned_team_id: number | null
           config: NonNullable<Json>
+          connection_status: string
           created_at: string
+          heartbeat_at: string | null
           id: number
           identifier: string
+          is_enabled: boolean
           is_connected: boolean
+          last_connected_at: string | null
+          last_error_code: string | null
           provider: string
           updated_at: string
           workspace_id: number
@@ -27,10 +32,15 @@ export type Database = {
           account_name: string
           assigned_team_id?: number | null
           config?: NonNullable<Json>
+          connection_status?: string
           created_at?: string
+          heartbeat_at?: string | null
           id?: never
-          identifier: string
+          identifier?: string
+          is_enabled?: boolean
           is_connected?: boolean
+          last_connected_at?: string | null
+          last_error_code?: string | null
           provider: string
           updated_at?: string
           workspace_id: number
@@ -39,10 +49,15 @@ export type Database = {
           account_name?: string
           assigned_team_id?: number | null
           config?: NonNullable<Json>
+          connection_status?: string
           created_at?: string
+          heartbeat_at?: string | null
           id?: never
           identifier?: string
+          is_enabled?: boolean
           is_connected?: boolean
+          last_connected_at?: string | null
+          last_error_code?: string | null
           provider?: string
           updated_at?: string
           workspace_id?: number
@@ -896,6 +911,98 @@ export type Database = {
           p_workspace_id: number
         }
         Returns: string | null
+      }
+      whatsapp_acquire_channel_lease: {
+        Args: {
+          p_channel_id: number
+          p_lease_token: string
+          p_ttl_seconds?: number
+          p_worker_id: string
+        }
+        Returns: boolean
+      }
+      whatsapp_claim_pairing_command: {
+        Args: { p_worker_id: string }
+        Returns: {
+          channel_id: number
+          command: string
+          command_id: number
+          requested_by: string | null
+        }[]
+      }
+      whatsapp_cancel_pairing: {
+        Args: { p_channel_id: number; p_requested_by: string }
+        Returns: string
+      }
+      whatsapp_clear_auth_state: {
+        Args: { p_channel_id: number; p_lease_token: string }
+        Returns: undefined
+      }
+      whatsapp_enqueue_pairing: {
+        Args: { p_channel_id: number; p_requested_by: string }
+        Returns: number
+      }
+      whatsapp_is_pairing_command_active: {
+        Args: { p_command_id: number }
+        Returns: boolean
+      }
+      whatsapp_finish_pairing_command: {
+        Args: { p_command_id: number; p_error_code?: string | null; p_succeeded: boolean }
+        Returns: undefined
+      }
+      whatsapp_get_auth_state: {
+        Args: {
+          p_channel_id: number
+          p_lease_token: string
+          p_record_ids: string[]
+          p_record_type: string
+        }
+        Returns: {
+          encrypted_value: string
+          record_id: string
+        }[]
+      }
+      whatsapp_get_pairing_state: {
+        Args: { p_channel_id: number }
+        Returns: {
+          connection_status: string
+          last_connected_at: string | null
+          last_error_code: string | null
+          qr_expires_at: string | null
+          qr_payload: string | null
+        }[]
+      }
+      whatsapp_list_auth_ids: {
+        Args: { p_channel_id: number; p_lease_token: string; p_record_type: string }
+        Returns: string[]
+      }
+      whatsapp_list_channels_with_auth: {
+        Args: Record<PropertyKey, never>
+        Returns: number[]
+      }
+      whatsapp_publish_connection_state: {
+        Args: {
+          p_channel_id: number
+          p_connection_status: string
+          p_error_code?: string | null
+          p_identifier?: string | null
+          p_lease_token: string
+          p_qr_expires_at?: string | null
+          p_qr_payload?: string | null
+        }
+        Returns: undefined
+      }
+      whatsapp_release_channel_lease: {
+        Args: { p_channel_id: number; p_lease_token: string }
+        Returns: undefined
+      }
+      whatsapp_renew_channel_lease: {
+        Args: { p_channel_id: number; p_lease_token: string; p_ttl_seconds?: number }
+        Returns: boolean
+      }
+      whatsapp_write_auth_state: {
+        Args: { p_channel_id: number; p_lease_token: string; p_records: Json }
+        Returns: undefined
       }
     }
     Enums: {

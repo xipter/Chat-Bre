@@ -18,6 +18,16 @@ export interface ConnectedChannel {
 	identifier: string;
 	assignedTeam: string;
 	connected: boolean;
+	connectionStatus:
+		| 'disconnected'
+		| 'qr_pending'
+		| 'connecting'
+		| 'connected'
+		| 'reconnecting'
+		| 'logged_out'
+		| 'error';
+	lastConnectedAt: string | null;
+	lastErrorCode: string | null;
 }
 
 export interface OdooIntegration {
@@ -120,7 +130,10 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 			accountName: 'WhatsApp CS Utama',
 			identifier: '+62 811-9000-4421',
 			assignedTeam: 'Customer Support',
-			connected: true
+			connected: true,
+			connectionStatus: 'connected',
+			lastConnectedAt: null,
+			lastErrorCode: null
 		},
 		{
 			id: 'ch-wa-2',
@@ -128,7 +141,10 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 			accountName: 'WhatsApp Sales Korporat',
 			identifier: '+62 811-9000-8872',
 			assignedTeam: 'Sales & Penawaran',
-			connected: true
+			connected: true,
+			connectionStatus: 'connected',
+			lastConnectedAt: null,
+			lastErrorCode: null
 		},
 		{
 			id: 'ch-email-1',
@@ -136,7 +152,10 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 			accountName: 'Email Support Resmi',
 			identifier: 'support@chatbre.id',
 			assignedTeam: 'Customer Support',
-			connected: true
+			connected: true,
+			connectionStatus: 'connected',
+			lastConnectedAt: null,
+			lastErrorCode: null
 		},
 		{
 			id: 'ch-ig-1',
@@ -144,7 +163,10 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 			accountName: 'Instagram Official',
 			identifier: '@chatbre.id',
 			assignedTeam: 'Sales & Penawaran',
-			connected: true
+			connected: true,
+			connectionStatus: 'connected',
+			lastConnectedAt: null,
+			lastErrorCode: null
 		},
 		{
 			id: 'ch-fb-1',
@@ -152,7 +174,10 @@ export const DUMMY_WORKSPACE_SETTINGS: WorkspaceSettings = {
 			accountName: 'Facebook Page Indonesia',
 			identifier: 'fb.com/chatbre.indonesia',
 			assignedTeam: 'Customer Support',
-			connected: false
+			connected: false,
+			connectionStatus: 'disconnected',
+			lastConnectedAt: null,
+			lastErrorCode: null
 		}
 	],
 	odoo: {

@@ -57,6 +57,13 @@ grup, sinkronisasi riwayat, dan fitur WhatsApp lanjutan belum masuk MVP.
    `IncomingCustomerMessage`, kemudian panggil `processInboundCustomerMessage()`.
    Simpan ID eksternal dengan namespace kanal agar deduplikasi tidak bertabrakan
    antar nomor.
+7. **Pairing dimulai secara manual.** Membuat channel hanya menyimpan nama dan
+   pengaturan opsional; worker/socket tidak dimulai sampai admin memilih
+   **Generate QR**. Identitas akun WhatsApp diisi dari sesi setelah pairing,
+   bukan diwajibkan saat membuat channel. Team tujuan boleh kosong.
+8. **Pisahkan live traffic dari backfill.** Pesan baru harus diproses dengan
+   prioritas di atas impor kontak/riwayat. Backfill dapat dijeda dan dilanjutkan,
+   harus idempoten, dan tidak memicu notifikasi atau auto-reply pesan baru.
 
 ## Tahapan implementasi
 
@@ -93,6 +100,15 @@ tanpa menyentuh state sesi dari proses kedua.
 - Enkripsi kredensial dan key material, beri namespace per kanal, batasi akses ke
   worker/admin server, serta dukung rotasi kunci. Jangan log QR, creds, key store,
   isi pesan sensitif, atau bearer secret.
+- Tambahkan alur pengaturan untuk membuat channel WhatsApp dalam keadaan
+  disconnected. Pairing hanya dimulai dari tombol admin; tampilkan QR sementara,
+  polling status, dan pesan error aman tanpa mengirim QR ke user lain. Jika
+  pairing masih berlangsung, sediakan aksi untuk membuka QR yang sama atau
+  membatalkan pairing per channel; QR baru dibuat setelah sesi lama dibatalkan
+  atau kedaluwarsa.
+- Menutup dialog saat pairing belum berhasil meminta konfirmasi dan menghentikan
+  socket hanya untuk channel tersebut. Jika sesi sudah pernah connected, menutup
+  dialog hanya menutup tampilan dan tidak memutus koneksi WhatsApp.
 - Implementasikan registry socket per kanal, lease eksklusif, shutdown yang
   menutup socket/listener, serta reconnect berdasarkan kategori disconnect:
   retry bertahap dengan jitter untuk gangguan sementara; hentikan retry dan
@@ -105,6 +121,11 @@ tanpa menyentuh state sesi dari proses kedua.
 **Kriteria selesai:** satu kanal dapat dipasangkan, status berubah akurat,
 worker restart memulihkan sesi tanpa QR ulang, dan dua worker tidak dapat
 menggunakan sesi nomor yang sama secara bersamaan.
+
+**Operasional:** jalankan worker persisten dengan `bun run whatsapp:worker`.
+Set `WHATSAPP_AUTH_ENCRYPTION_KEY` sebagai secret 32-byte base64 di environment
+worker. Saat rotasi, isi `WHATSAPP_AUTH_ENCRYPTION_KEY_PREVIOUS` dengan key lama
+agar worker dapat mengenkripsi ulang sesi sebelum key lama dihapus.
 
 ### Tahap 2 — Pesan masuk WhatsApp
 
@@ -154,15 +175,19 @@ diproses.
 
 ### Tahap 4 — Pengaturan kanal, operasional, dan perluasan
 
-- Integrasikan tab Kanal & Integrasi untuk menambah kanal, memulai pairing,
-  menampilkan QR/status, memutuskan koneksi, logout, dan menghapus kredensial
-  secara eksplisit. Aksi admin harus memvalidasi workspace dan kepemilikan kanal.
+- Lengkapi operasi tab Kanal & Integrasi untuk memutuskan koneksi, logout, dan
+  menghapus kredensial secara eksplisit. Aksi admin harus memvalidasi workspace
+  dan kepemilikan kanal.
 - Tampilkan health/error yang aman, jumlah retry, heartbeat worker, antrean yang
   tertunda, dan umur pesan tertua; tambahkan alert untuk logout, konflik 440,
   error 403/411, lease hilang, serta backlog yang menua.
-- Tambahkan media (unduh/upload dan penyimpanan object storage), receipt,
-  sinkronisasi kontak/riwayat yang dibatasi, lalu grup hanya setelah kebutuhan
-  dan pemetaan peserta/assignment disepakati.
+- Tambahkan preferensi sinkronisasi kontak dan pesan pada pengaturan channel.
+  Pilihan riwayat mencakup rentang terbatas dan **semua riwayat yang tersedia**;
+  artinya semua history yang WhatsApp kirim saat linking, bukan jaminan arsip
+  sejak awal akun. Jalankan impor di background dengan prioritas lebih rendah
+  daripada pesan live, progress, deduplikasi, serta resume setelah restart.
+- Tambahkan media (unduh/upload dan penyimpanan object storage), receipt, lalu
+  grup hanya setelah kebutuhan dan pemetaan peserta/assignment disepakati.
 - Siapkan uji upgrade Baileys menggunakan nomor uji sebelum perubahan versi
   dipromosikan ke produksi.
 

@@ -2,7 +2,7 @@
 	import Icon from '@iconify/svelte';
 	import { deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Card from '#lib/components/ui/card/index.js';
@@ -80,27 +80,391 @@
 	let selectedProvider = $state<ChannelProvider>('whatsapp');
 	let newAccountName = $state('');
 	let newIdentifier = $state('');
-	let newAssignedTeamId = $state('');
+	let newAssignedTeamId = $state('__none__');
+	let qrDialogOpen = $state(false);
+	let qrChannelId = $state('');
+	let qrChannelName = $state('');
+	let qrConnectionStatus = $state<WorkspaceSettings['channels'][number]['connectionStatus']>('disconnected');
+	let qrDataUrl = $state<string | null>(null);
+	let qrExpiresAt = $state<number | null>(null);
+	let qrExpired = $state(false);
+	let qrStatusError = $state('');
+	let qrRetryError = $state('');
+	let qrCloseError = $state('');
+	let qrStopInProgress = $state(false);
+	let generatingQrChannelId = $state('');
+	let qrPollingTimer: number | undefined;
+	let qrPollingController: AbortController | null = null;
+	let qrPollingGeneration = 0;
+	let qrPollInFlight = false;
 
 	// Odoo UI state
 	let showOdooKey = $state(false);
 	let odooTestMessage = $state('');
 
 	const timezoneItems = TIMEZONE_OPTIONS.map((item) => ({ value: item.value, label: item.label }));
-	let teamItems = $derived(data.teams.map((team) => ({ value: team.id, label: team.name })));
+	let teamItems = $derived([
+		{ value: '__none__', label: 'Tanpa tim' },
+		...data.teams.map((team) => ({ value: team.id, label: team.name }))
+	]);
 
 	let selectedTimezoneLabel = $derived(
 		timezoneItems.find((item) => item.value === settings.timezone)?.label ?? settings.timezone
 	);
 	let selectedTeamLabel = $derived(
-		teamItems.find((item) => item.value === newAssignedTeamId)?.label ?? 'Pilih Team'
+		teamItems.find((item) => item.value === newAssignedTeamId)?.label ?? 'Tanpa tim'
 	);
 	let activeProviderMeta = $derived(getChannelProviderMeta(selectedProvider));
 	let simulationChannelItems = $derived(
 		settings.channels
-			.filter((channel) => channel.connected)
+			.filter((channel) => isChannelConnected(channel))
 			.map((channel) => ({ value: channel.id, label: channel.accountName }))
 	);
+
+	const whatsappStatusLabels: Record<
+		WorkspaceSettings['channels'][number]['connectionStatus'],
+		string
+	> = {
+		disconnected: 'Belum terhubung',
+		qr_pending: 'Menunggu pemindaian QR',
+		connecting: 'Menghubungkan',
+		connected: 'Terhubung',
+		reconnecting: 'Menyambung ulang',
+		logged_out: 'Sesi berakhir',
+		error: 'Perlu perhatian'
+	};
+
+	function isWhatsappChannel(channel: WorkspaceSettings['channels'][number]): boolean {
+		return channel.provider === 'whatsapp';
+	}
+
+	function isChannelConnected(channel: WorkspaceSettings['channels'][number]): boolean {
+		return isWhatsappChannel(channel)
+			? channel.connectionStatus === 'connected'
+			: channel.connected;
+	}
+
+	function canGenerateWhatsappQr(channel: WorkspaceSettings['channels'][number]): boolean {
+		return (
+			isWhatsappChannel(channel) &&
+			['disconnected', 'logged_out', 'error'].includes(channel.connectionStatus)
+		);
+	}
+
+	function canViewWhatsappQr(channel: WorkspaceSettings['channels'][number]): boolean {
+		return (
+			isWhatsappChannel(channel) &&
+			['qr_pending', 'connecting', 'reconnecting'].includes(channel.connectionStatus)
+		);
+	}
+
+	function whatsappStatusVariant(
+		status: WorkspaceSettings['channels'][number]['connectionStatus']
+	): 'success' | 'warning' | 'destructive' | 'muted' {
+		if (status === 'connected') return 'success';
+		if (status === 'qr_pending' || status === 'connecting' || status === 'reconnecting') {
+			return 'warning';
+		}
+		if (status === 'logged_out' || status === 'error') return 'destructive';
+		return 'muted';
+	}
+
+	function formattedLastConnectedAt(channel: WorkspaceSettings['channels'][number]): string {
+		if (!channel.lastConnectedAt) return '';
+		const date = new Date(channel.lastConnectedAt);
+		return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('id-ID');
+	}
+
+	function safeWhatsappErrorMessage(errorCode: string | null): string {
+		if (errorCode === 'logged_out') return 'Sesi WhatsApp berakhir. Hubungkan kembali akun ini.';
+		if (errorCode === 'qr_expired') return 'QR kedaluwarsa. Buat QR baru untuk melanjutkan.';
+		return errorCode ? 'WhatsApp mengalami kendala. Coba buat QR baru.' : '';
+	}
+
+	function parseWhatsappQrExpiry(value: unknown): number | null {
+		if (
+			typeof value !== 'string' ||
+			!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+		) {
+			return null;
+		}
+		const timestamp = Date.parse(value);
+		return Number.isFinite(timestamp) ? timestamp : null;
+	}
+
+	function openWhatsappQrDialog(channel: WorkspaceSettings['channels'][number]) {
+		stopWhatsappStatusPolling();
+		qrChannelId = channel.id;
+		qrChannelName = channel.accountName;
+		qrConnectionStatus = channel.connectionStatus;
+		qrDataUrl = null;
+		qrExpiresAt = null;
+		qrExpired = false;
+		qrStatusError = '';
+		qrRetryError = '';
+		qrCloseError = '';
+		qrStopInProgress = false;
+		qrDialogOpen = true;
+		const generation = qrPollingGeneration;
+		void pollWhatsappStatus(channel.id, generation);
+		qrPollingTimer = window.setInterval(
+			() => void pollWhatsappStatus(channel.id, generation),
+			2000
+		);
+	}
+
+	async function pollWhatsappStatus(channelId: string, generation: number) {
+		if (generation !== qrPollingGeneration || qrPollInFlight || !qrDialogOpen) return;
+		qrPollInFlight = true;
+		const controller = new AbortController();
+		qrPollingController = controller;
+
+		try {
+			const response = await fetch(
+				`/api/settings/channels/${encodeURIComponent(channelId)}/whatsapp`,
+				{ signal: controller.signal }
+			);
+			if (!response.ok) throw new Error('Status WhatsApp tidak tersedia.');
+			const payload: unknown = await response.json();
+			if (!payload || typeof payload !== 'object') {
+				throw new Error('Status WhatsApp tidak valid.');
+			}
+
+			const statusPayload = payload as {
+				connectionStatus?: unknown;
+				qrDataUrl?: unknown;
+				qrExpiresAt?: unknown;
+				errorCode?: unknown;
+			};
+			const validStatuses: WorkspaceSettings['channels'][number]['connectionStatus'][] = [
+				'disconnected',
+				'qr_pending',
+				'connecting',
+				'connected',
+				'reconnecting',
+				'logged_out',
+				'error'
+			];
+			if (
+				typeof statusPayload.connectionStatus !== 'string' ||
+				!validStatuses.includes(
+					statusPayload.connectionStatus as WorkspaceSettings['channels'][number]['connectionStatus']
+				)
+			) {
+				throw new Error('Status WhatsApp tidak valid.');
+			}
+
+			if (generation !== qrPollingGeneration || controller.signal.aborted) return;
+			qrConnectionStatus =
+				statusPayload.connectionStatus as WorkspaceSettings['channels'][number]['connectionStatus'];
+			const errorCode =
+				typeof statusPayload.errorCode === 'string' ? statusPayload.errorCode : null;
+			const parsedQrExpiry = parseWhatsappQrExpiry(statusPayload.qrExpiresAt);
+			const candidateQr =
+				typeof statusPayload.qrDataUrl === 'string' &&
+				/^data:image\/(?:png|jpeg|webp);base64,/i.test(statusPayload.qrDataUrl)
+					? statusPayload.qrDataUrl
+					: null;
+			if (
+				!('qrExpiresAt' in statusPayload) ||
+				(statusPayload.qrExpiresAt !== null && parsedQrExpiry === null) ||
+				(candidateQr !== null && parsedQrExpiry === null)
+			) {
+				throw new Error('Waktu kedaluwarsa QR tidak valid.');
+			}
+			qrExpiresAt =
+				qrConnectionStatus === 'qr_pending'
+					? parsedQrExpiry
+					: null;
+			qrExpired =
+				qrConnectionStatus === 'qr_pending' &&
+				(errorCode === 'qr_expired' ||
+					(qrExpiresAt !== null && qrExpiresAt <= Date.now()) ||
+					(candidateQr === null && qrExpiresAt === null));
+			qrDataUrl = qrConnectionStatus === 'qr_pending' && !qrExpired ? candidateQr : null;
+			qrStatusError =
+				qrConnectionStatus === 'error' || qrConnectionStatus === 'logged_out'
+					? safeWhatsappErrorMessage(errorCode)
+					: '';
+		} catch {
+			if (generation === qrPollingGeneration && !controller.signal.aborted) {
+				qrExpired =
+					qrConnectionStatus === 'qr_pending' &&
+					qrExpiresAt !== null &&
+					qrExpiresAt <= Date.now();
+				if (qrExpired) qrDataUrl = null;
+				qrStatusError = qrExpired ? '' : 'Gagal memuat status WhatsApp. Coba lagi sebentar.';
+			}
+		} finally {
+			if (generation === qrPollingGeneration) {
+				qrPollingController = null;
+				qrPollInFlight = false;
+			}
+		}
+	}
+
+	function stopWhatsappStatusPolling() {
+		qrPollingGeneration += 1;
+		if (qrPollingTimer) window.clearInterval(qrPollingTimer);
+		qrPollingTimer = undefined;
+		qrPollingController?.abort();
+		qrPollingController = null;
+		qrPollInFlight = false;
+		qrDataUrl = null;
+	}
+
+	function closeQrDialog() {
+		qrDialogOpen = false;
+		stopWhatsappStatusPolling();
+	}
+
+	async function stopWhatsappPairingAndClose() {
+		if (qrStopInProgress) return;
+		if (qrConnectionStatus === 'connected') {
+			window.alert('WhatsApp sudah terhubung. Menutup dialog tidak memutus koneksi.');
+			closeQrDialog();
+			return;
+		}
+
+		qrStopInProgress = true;
+		qrCloseError = '';
+		try {
+			const response = await fetch(
+				`/api/settings/channels/${encodeURIComponent(qrChannelId)}/whatsapp/stop`,
+				{ method: 'POST' }
+			);
+			if (!response.ok) {
+				throw new Error('Gagal menghentikan koneksi socket WhatsApp. Coba lagi.');
+			}
+			const payload: unknown = await response.json();
+			if (
+				!payload ||
+				typeof payload !== 'object' ||
+				!('result' in payload) ||
+				!['stopping', 'stopped', 'connected', 'not_pairing'].includes(
+					String(payload.result)
+				)
+			) {
+				throw new Error('Status pembatalan WhatsApp tidak valid.');
+			}
+			if (payload.result === 'connected') {
+				qrConnectionStatus = 'connected';
+				window.alert('WhatsApp sudah terhubung. Menutup dialog tidak memutus koneksi.');
+			}
+			closeQrDialog();
+			try {
+				await invalidateAll();
+				settings = toUiSettings(data.settings);
+			} catch {
+				actionError =
+					'Pairing dibatalkan, tetapi status kanal belum berhasil diperbarui. Muat ulang halaman.';
+			}
+		} catch {
+			qrCloseError = 'Gagal menghentikan koneksi socket WhatsApp. Coba lagi.';
+		} finally {
+			qrStopInProgress = false;
+		}
+	}
+
+	async function requestNewWhatsappQr() {
+		if (qrStopInProgress || generatingQrChannelId === qrChannelId) return;
+		if (qrConnectionStatus === 'connected') {
+			qrExpired = false;
+			qrDataUrl = null;
+			qrRetryError = 'WhatsApp sudah terhubung. Tidak perlu membuat QR baru.';
+			return;
+		}
+
+		qrStopInProgress = true;
+		qrRetryError = '';
+		qrCloseError = '';
+		try {
+			const response = await fetch(
+				`/api/settings/channels/${encodeURIComponent(qrChannelId)}/whatsapp/stop`,
+				{ method: 'POST' }
+			);
+			if (!response.ok) {
+				throw new Error('Gagal membatalkan pairing lama WhatsApp.');
+			}
+			const payload: unknown = await response.json();
+			if (
+				!payload ||
+				typeof payload !== 'object' ||
+				!('result' in payload) ||
+				!['stopping', 'stopped', 'connected', 'not_pairing'].includes(
+					String(payload.result)
+				)
+			) {
+				throw new Error('Status pembatalan WhatsApp tidak valid.');
+			}
+
+			if (payload.result === 'connected') {
+				qrConnectionStatus = 'connected';
+				qrExpired = false;
+				qrDataUrl = null;
+				qrRetryError = 'WhatsApp sudah terhubung. Tidak perlu membuat QR baru.';
+				return;
+			}
+
+			const qrRetryForm =
+				document.querySelector<HTMLFormElement>('form[data-whatsapp-qr-retry]');
+			if (!qrRetryForm) {
+				throw new Error('Form pembuat QR tidak tersedia.');
+			}
+			qrRetryForm.requestSubmit();
+		} catch (error) {
+			qrRetryError =
+				error instanceof Error
+					? `${error.message} Coba lagi.`
+					: 'Gagal membatalkan pairing lama WhatsApp. Coba lagi.';
+		} finally {
+			qrStopInProgress = false;
+		}
+	}
+
+	function requestQrDialogClose() {
+		if (qrStopInProgress) {
+			window.alert(
+				'Pembatalan WhatsApp sedang diproses. Dialog akan tetap terbuka sampai server mengonfirmasi.'
+			);
+			return;
+		}
+
+		if (qrConnectionStatus === 'connected') {
+			window.alert('WhatsApp sudah terhubung. Menutup dialog tidak memutus koneksi.');
+			closeQrDialog();
+			return;
+		}
+
+		const confirmed = window.confirm(
+			'Menutup dialog akan membatalkan pemasangan WhatsApp dan menghentikan socket kanal ini. Apakah Anda yakin?'
+		);
+		if (confirmed) void stopWhatsappPairingAndClose();
+	}
+
+	function requestWhatsappPairingCancel() {
+		if (qrStopInProgress) return;
+		if (qrConnectionStatus === 'connected') {
+			window.alert('WhatsApp sudah terhubung. Menutup dialog tidak memutus koneksi.');
+			closeQrDialog();
+			return;
+		}
+
+		const confirmed = window.confirm(
+			'Batalkan pemasangan WhatsApp dan hentikan socket kanal ini?'
+		);
+		if (confirmed) void stopWhatsappPairingAndClose();
+	}
+
+	function handleQrDialogOpenChange(open: boolean) {
+		if (open) {
+			qrDialogOpen = true;
+			return;
+		}
+		requestQrDialogClose();
+	}
+
+	onDestroy(stopWhatsappStatusPolling);
 
 	function providerToneClass(tone: ChannelProviderMeta['iconTone']): string {
 		if (tone === 'success') return 'bg-success-container text-success-container-foreground';
@@ -235,7 +599,7 @@
 		selectedProvider = 'whatsapp';
 		newAccountName = '';
 		newIdentifier = '';
-		newAssignedTeamId = data.teams[0]?.id ?? '';
+		newAssignedTeamId = '__none__';
 		addChannelOpen = true;
 	}
 
@@ -247,7 +611,23 @@
 	}
 
 	async function handleRemoveChannel(channelId: string) {
+		const channel = settings.channels.find((item) => item.id === channelId);
+		if (!channel) {
+			actionError = 'Kanal tidak ditemukan. Muat ulang halaman.';
+			return;
+		}
+		if (
+			!window.confirm(
+				`Hapus akun/kanal "${channel.accountName}" dari Chat-Bre? Penghapusan ini tidak dapat dibatalkan.`
+			)
+		) {
+			return;
+		}
 		await postSettingsAction('deleteChannel', { channelId });
+	}
+
+	function handleGenerateQrFailure() {
+		actionError = 'Gagal memulai proses pemasangan WhatsApp. Coba lagi.';
 	}
 
 	function handleTestOdoo() {
@@ -508,7 +888,7 @@
 						<div class="flex flex-col gap-1">
 							<h2 class="type-title-lg text-foreground">Kanal Terhubung</h2>
 							<p class="type-body-sm text-muted-foreground">
-								Ringkasan saluran pesan aktif ({settings.channels.filter((c) => c.connected).length} dari {settings.channels.length} akun).
+								Ringkasan saluran pesan aktif ({settings.channels.filter((channel) => isChannelConnected(channel)).length} dari {settings.channels.length} akun).
 							</p>
 						</div>
 						<Button variant="secondary" size="sm" onclick={() => (activeTab = 'kanal')}>
@@ -542,9 +922,18 @@
 									</div>
 								</div>
 
-								<Badge variant={channel.connected ? 'success' : 'muted'} class="shrink-0 px-2.5 py-1">
-									{channel.connected ? 'Terhubung' : 'Dijeda'}
-								</Badge>
+								{#if isWhatsappChannel(channel)}
+									<Badge
+										variant={whatsappStatusVariant(channel.connectionStatus)}
+										class="shrink-0 px-2.5 py-1"
+									>
+										{whatsappStatusLabels[channel.connectionStatus]}
+									</Badge>
+								{:else}
+									<Badge variant={channel.connected ? 'success' : 'muted'} class="shrink-0 px-2.5 py-1">
+										{channel.connected ? 'Terhubung' : 'Dijeda'}
+									</Badge>
+								{/if}
 							</div>
 						{/each}
 					</div>
@@ -620,7 +1009,7 @@
 														meta.isMono ? 'type-mono-sm' : 'type-body-sm'
 													)}
 												>
-													{channel.identifier}
+													{channel.identifier || (isWhatsappChannel(channel) ? 'Nomor akan muncul setelah dipasangkan' : '')}
 												</span>
 											</div>
 										</Table.Cell>
@@ -630,22 +1019,87 @@
 										</Table.Cell>
 
 										<Table.Cell class="px-gutter-lg py-2.5">
-											<Badge variant={channel.connected ? 'success' : 'muted'} class="px-2.5 py-1">
-												{channel.connected ? 'Terhubung' : 'Dijeda'}
-											</Badge>
+											<div class="flex flex-col items-start gap-1">
+												{#if isWhatsappChannel(channel)}
+													<Badge
+														variant={whatsappStatusVariant(channel.connectionStatus)}
+														class="px-2.5 py-1"
+													>
+														{whatsappStatusLabels[channel.connectionStatus]}
+													</Badge>
+													{#if channel.connectionStatus === 'connected' && formattedLastConnectedAt(channel)}
+														<span class="type-label-sm text-muted-foreground">
+															Terhubung {formattedLastConnectedAt(channel)}
+														</span>
+													{:else if channel.lastErrorCode}
+														<span class="type-label-sm text-destructive">
+															{safeWhatsappErrorMessage(channel.lastErrorCode)}
+														</span>
+													{/if}
+												{:else}
+													<Badge variant={channel.connected ? 'success' : 'muted'} class="px-2.5 py-1">
+														{channel.connected ? 'Terhubung' : 'Dijeda'}
+													</Badge>
+												{/if}
+											</div>
 										</Table.Cell>
 
 										<Table.Cell class="px-gutter-lg py-2.5 text-right">
 											{#if data.canEditWorkspace}
 												<div class="inline-flex items-center justify-end gap-2.5">
-													<Switch
-														checked={channel.connected}
-														onCheckedChange={(checked) => {
-															channel.connected = checked;
-															void handleToggleChannel(channel.id, checked);
-														}}
-														aria-label={`Aktifkan ${channel.accountName}`}
-													/>
+													{#if isWhatsappChannel(channel)}
+														{#if canGenerateWhatsappQr(channel)}
+															<form
+																method="POST"
+																action="?/generateWhatsappQr"
+																use:enhance={() => {
+																	generatingQrChannelId = channel.id;
+																	actionError = '';
+																	return async ({ result, update }) => {
+																		generatingQrChannelId = '';
+																		if (result.type === 'success') {
+																			openWhatsappQrDialog(channel);
+																		} else {
+																			handleGenerateQrFailure();
+																		}
+																		await update();
+																	};
+																}}
+															>
+																<input type="hidden" name="channelId" value={channel.id} />
+																<Button
+																	type="submit"
+																	variant="secondary"
+																	size="sm"
+																	disabled={generatingQrChannelId === channel.id}
+																>
+																	{generatingQrChannelId === channel.id
+																		? 'Menyiapkan...'
+																		: 'Generate QR'}
+																</Button>
+															</form>
+														{:else if canViewWhatsappQr(channel)}
+															<Button
+																type="button"
+																variant="secondary"
+																size="sm"
+																onclick={() => openWhatsappQrDialog(channel)}
+															>
+																{channel.connectionStatus === 'qr_pending'
+																	? 'Tampilkan QR'
+																	: 'Lihat status'}
+															</Button>
+														{/if}
+													{:else}
+														<Switch
+															checked={channel.connected}
+															onCheckedChange={(checked) => {
+																channel.connected = checked;
+																void handleToggleChannel(channel.id, checked);
+															}}
+															aria-label={`Aktifkan ${channel.accountName}`}
+														/>
+													{/if}
 													<Button
 														variant="ghost"
 														size="icon-sm"
@@ -943,7 +1397,9 @@
 		<Dialog.Header>
 			<Dialog.Title class="type-title-lg">Tambah Akun Kanal Baru</Dialog.Title>
 			<Dialog.Description class="type-body-sm text-muted-foreground">
-				Pilih jenis kanal yang ingin dihubungkan. Anda dapat menambahkan lebih dari satu akun untuk tiap jenis kanal.
+				{selectedProvider === 'whatsapp'
+					? 'WhatsApp akan ditambahkan dalam keadaan belum terhubung. Buat QR dari daftar kanal setelah akun dibuat.'
+					: 'Pilih jenis kanal yang ingin dihubungkan. Anda dapat menambahkan lebih dari satu akun untuk tiap jenis kanal.'}
 			</Dialog.Description>
 		</Dialog.Header>
 
@@ -964,7 +1420,11 @@
 			class="flex flex-col gap-gutter-md"
 		>
 			<input type="hidden" name="provider" value={selectedProvider} />
-			<input type="hidden" name="assignedTeamId" value={newAssignedTeamId} />
+			<input
+				type="hidden"
+				name="assignedTeamId"
+				value={newAssignedTeamId === '__none__' ? '' : newAssignedTeamId}
+			/>
 
 			<!-- Provider Selector Grid (WhatsApp, Email, Instagram, Facebook) -->
 			<div class="flex flex-col gap-2">
@@ -975,6 +1435,7 @@
 						<button
 							type="button"
 							onclick={() => (selectedProvider = provider.id)}
+							disabled={!data.canEditWorkspace}
 							aria-pressed={isSelected}
 							class={cn(
 								'flex cursor-pointer items-start gap-2.5 rounded-md border p-3 text-left transition-colors duration-state-change',
@@ -1010,6 +1471,7 @@
 						name="accountName"
 						bind:value={newAccountName}
 						placeholder={`Contoh: ${activeProviderMeta.label} Cabang Bandung`}
+						disabled={!data.canEditWorkspace}
 						required
 					/>
 				</div>
@@ -1017,22 +1479,33 @@
 				<div class="flex flex-col gap-1.5">
 					<Label for="channel-identifier" class="type-label-md">
 						{activeProviderMeta.identifierLabel}
+						{#if selectedProvider === 'whatsapp'}
+							<span class="type-label-sm text-muted-foreground">(opsional)</span>
+						{/if}
 					</Label>
 					<Input
 						id="channel-identifier"
 						name="identifier"
 						bind:value={newIdentifier}
-						placeholder={activeProviderMeta.identifierPlaceholder}
+						placeholder={selectedProvider === 'whatsapp'
+							? 'Diisi otomatis setelah WhatsApp dipasangkan'
+							: activeProviderMeta.identifierPlaceholder}
 						class={activeProviderMeta.isMono ? 'type-mono-sm' : ''}
-						required
+						disabled={!data.canEditWorkspace}
+						required={selectedProvider !== 'whatsapp'}
 					/>
 				</div>
 			</div>
 
 			<div class="flex flex-col gap-1.5">
-				<Label class="type-label-md">Team Tujuan</Label>
-				<Select.Root type="single" items={teamItems} bind:value={newAssignedTeamId}>
-					<Select.Trigger>
+				<Label class="type-label-md">Team Tujuan (opsional)</Label>
+				<Select.Root
+					type="single"
+					items={teamItems}
+					bind:value={newAssignedTeamId}
+					disabled={!data.canEditWorkspace}
+				>
+					<Select.Trigger disabled={!data.canEditWorkspace}>
 						<span>{selectedTeamLabel}</span>
 					</Select.Trigger>
 					<Select.Content>
@@ -1049,10 +1522,139 @@
 				<Button type="button" variant="secondary" onclick={() => (addChannelOpen = false)}>
 					Batal
 				</Button>
-				<Button type="submit" disabled={isSaving}>
-					{isSaving ? 'Menyimpan...' : `Hubungkan ${activeProviderMeta.label}`}
+				<Button type="submit" disabled={isSaving || !data.canEditWorkspace}>
+					{isSaving
+						? 'Menyimpan...'
+						: selectedProvider === 'whatsapp'
+							? 'Tambah Kanal WhatsApp'
+							: `Hubungkan ${activeProviderMeta.label}`}
 				</Button>
 			</Dialog.Footer>
 		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root open={qrDialogOpen} onOpenChange={handleQrDialogOpenChange}>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title class="type-title-lg">Hubungkan WhatsApp</Dialog.Title>
+			<Dialog.Description class="type-body-sm text-muted-foreground">
+				{qrChannelName} · Pindai QR menggunakan WhatsApp pada ponsel Anda.
+			</Dialog.Description>
+		</Dialog.Header>
+
+		<div class="flex min-h-64 flex-col items-center justify-center gap-4 rounded-md border border-border bg-muted p-5">
+			{#if qrConnectionStatus === 'connected'}
+				<Icon
+					icon="material-symbols:check-circle-outline"
+					class="size-12 text-success"
+					aria-hidden="true"
+				/>
+				<p role="status" class="type-title-md text-center text-foreground">
+					WhatsApp berhasil terhubung.
+				</p>
+			{:else if qrExpired}
+				<Icon
+					icon="material-symbols:error-outline"
+					class="size-10 text-destructive"
+					aria-hidden="true"
+				/>
+				<p role="alert" class="type-body-md text-center text-foreground">
+					QR kedaluwarsa. Buat QR baru atau batalkan pairing.
+				</p>
+				{#if qrExpiresAt !== null}
+					<p class="type-body-sm text-center text-muted-foreground">
+						Kedaluwarsa {new Date(qrExpiresAt).toLocaleString('id-ID')}
+					</p>
+				{/if}
+			{:else if qrConnectionStatus === 'qr_pending' && qrDataUrl}
+				<img
+					src={qrDataUrl}
+					alt="QR untuk memasangkan WhatsApp"
+					class="size-56 max-w-full rounded-md bg-white object-contain p-2"
+				/>
+				<p class="type-body-sm text-center text-muted-foreground">
+					Buka WhatsApp di ponsel, pilih Perangkat tertaut, lalu pindai QR ini.
+				</p>
+			{:else}
+				<Icon
+					icon={qrStatusError ? 'material-symbols:error-outline' : 'material-symbols:progress-activity'}
+					class={cn('size-10', qrStatusError ? 'text-destructive' : 'animate-spin text-muted-foreground')}
+					aria-hidden="true"
+				/>
+				<p role={qrStatusError ? 'alert' : 'status'} class="type-body-md text-center text-foreground">
+					{qrStatusError || whatsappStatusLabels[qrConnectionStatus]}
+				</p>
+				{#if qrConnectionStatus === 'qr_pending' && !qrDataUrl}
+					<p class="type-body-sm text-center text-muted-foreground">Menyiapkan QR...</p>
+				{/if}
+			{/if}
+		</div>
+
+		{#if qrRetryError}
+			<p role="alert" class="type-body-sm text-destructive">{qrRetryError}</p>
+		{/if}
+
+		{#if qrCloseError}
+			<p role="alert" class="type-body-sm text-destructive">{qrCloseError}</p>
+		{/if}
+
+		<Dialog.Footer>
+			{#if qrConnectionStatus !== 'connected'}
+				<Button
+					type="button"
+					variant="destructive"
+					disabled={qrStopInProgress}
+					onclick={requestWhatsappPairingCancel}
+				>
+					{qrStopInProgress ? 'Menghentikan...' : 'Batalkan pairing'}
+				</Button>
+			{/if}
+			{#if qrExpired && qrConnectionStatus !== 'connected' && data.canEditWorkspace}
+				{@const retryChannel = settings.channels.find((channel) => channel.id === qrChannelId)}
+				{#if retryChannel}
+					<form
+						data-whatsapp-qr-retry
+						method="POST"
+						action="?/generateWhatsappQr"
+						use:enhance={() => {
+							generatingQrChannelId = qrChannelId;
+							qrRetryError = '';
+							return async ({ result, update }) => {
+								generatingQrChannelId = '';
+								if (result.type === 'success') {
+									openWhatsappQrDialog(retryChannel);
+								} else {
+									const serverMessage =
+										result.type === 'failure' &&
+										typeof result.data?.errorMessage === 'string'
+											? result.data.errorMessage
+											: result.type === 'error' &&
+													typeof result.error?.message === 'string'
+												? result.error.message
+												: '';
+									qrRetryError =
+										`${serverMessage || 'Gagal memulai proses pemasangan WhatsApp.'} Coba lagi.`;
+								}
+								await update();
+							};
+						}}
+					>
+						<input type="hidden" name="channelId" value={qrChannelId} />
+						<Button
+							type="button"
+							variant="secondary"
+							disabled={qrStopInProgress || generatingQrChannelId === qrChannelId}
+							onclick={requestNewWhatsappQr}
+						>
+							{generatingQrChannelId === qrChannelId ? 'Menyiapkan...' : 'Buat QR baru'}
+						</Button>
+					</form>
+				{/if}
+			{/if}
+			<Button type="button" variant="secondary" onclick={requestQrDialogClose}>
+				{qrStopInProgress ? 'Menghentikan...' : 'Tutup'}
+			</Button>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>
